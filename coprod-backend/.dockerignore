@@ -1,0 +1,8 @@
+.gradle
+.idea
+.git
+.gitignore
+build
+out
+*.log
+*.iml
