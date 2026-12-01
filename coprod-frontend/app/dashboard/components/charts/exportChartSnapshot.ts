@@ -32,9 +32,17 @@ interface WindowWithSavePicker {
   }) => Promise<SaveFilePickerHandle>;
 }
 
-export function computeNiceVolumeMax(rawMax: number): number {
+/**
+ * Calcule un plafond propre divisible par 4 pour l'axe Y gauche.
+ * headroomFactor = 1.15 par défaut (scène 3D), 1.55+ pour la capture HD
+ * afin que la courbe % flotte au-dessus des barres sans chevauchement.
+ */
+export function computeNiceVolumeMax(
+  rawMax: number,
+  headroomFactor = 1.15
+): number {
   if (!Number.isFinite(rawMax) || rawMax <= 0) return 100;
-  const padded = rawMax * 1.15;
+  const padded = rawMax * headroomFactor;
   const rawStep = padded / 4;
   const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
   const normalized = rawStep / magnitude;
@@ -69,6 +77,97 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function drawTopRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h);
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+}
+
+type KpiIconType = "sigma" | "check" | "percent" | "trend" | "star";
+
+function drawKpiVectorIcon(
+  ctx: CanvasRenderingContext2D,
+  type: KpiIconType,
+  cx: number,
+  cy: number
+) {
+  ctx.save();
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (type === "sigma") {
+    ctx.beginPath();
+    ctx.moveTo(cx + 9, cy - 10);
+    ctx.lineTo(cx - 9, cy - 10);
+    ctx.lineTo(cx + 2, cy);
+    ctx.lineTo(cx - 9, cy + 10);
+    ctx.lineTo(cx + 9, cy + 10);
+    ctx.stroke();
+  } else if (type === "check") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy + 1);
+    ctx.lineTo(cx - 3, cy + 8);
+    ctx.lineTo(cx + 11, cy - 8);
+    ctx.stroke();
+  } else if (type === "percent") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, cy + 9);
+    ctx.lineTo(cx + 8, cy - 9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 6, cy - 6, 3.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + 6, cy + 6, 3.2, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (type === "trend") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, cy + 7);
+    ctx.lineTo(cx - 3, cy - 1);
+    ctx.lineTo(cx + 2, cy + 3);
+    ctx.lineTo(cx + 11, cy - 7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + 4, cy - 7);
+    ctx.lineTo(cx + 11, cy - 7);
+    ctx.lineTo(cx + 11, cy);
+    ctx.stroke();
+  } else if (type === "star") {
+    ctx.beginPath();
+    const spikes = 5;
+    const outerR = 11;
+    const innerR = 4.8;
+    for (let i = 0; i < spikes * 2; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const angle = (i * Math.PI) / spikes - Math.PI / 2;
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 function formatNum(n: number): string {
   return Math.round(n).toLocaleString("fr-FR");
 }
@@ -77,13 +176,49 @@ function formatPct(n: number): string {
   return `${n.toFixed(1).replace(".", ",")} %`;
 }
 
+/**
+ * Trace une courbe Catmull-Rom -> Bézier cubique qui passe EXACTEMENT
+ * par le centre de chaque point (zéro décalage sur les sommets).
+ */
+function traceExactSpline(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<{ x: number; y: number }>,
+  minY: number,
+  maxY: number
+) {
+  if (pts.length === 0) return;
+  ctx.moveTo(pts[0].x, pts[0].y);
+  if (pts.length === 1) return;
+
+  const tension = 0.18;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = Math.min(
+      maxY,
+      Math.max(minY, p1.y + (p2.y - p0.y) * tension)
+    );
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = Math.min(
+      maxY,
+      Math.max(minY, p2.y - (p3.y - p1.y) * tension)
+    );
+
+    ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
+  }
+}
+
 export async function exportDetailedChartImage(
   options: ExportChartOptions
 ): Promise<ExportResultStatus> {
   const { data, kpis, region, type, fileName } = options;
 
   const W = 2400;
-  const H = 1480;
+  const H = 1720;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -110,17 +245,24 @@ export async function exportDetailedChartImage(
   });
 
   // ========================================================
-  // 1. FOND CÉRAMIQUE ARCHITECTURAL 2080
+  // 1. FOND CÉRAMIQUE PREMIUM & GRILLE ARCHITECTURALE
   // ========================================================
   const bgGrad = ctx.createLinearGradient(0, 0, W, H);
   bgGrad.addColorStop(0, "#ffffff");
-  bgGrad.addColorStop(0.55, "#f8f9fc");
-  bgGrad.addColorStop(1, "#fff1f2");
+  bgGrad.addColorStop(0.5, "#f7f8fc");
+  bgGrad.addColorStop(1, "#fff1f3");
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle architectural grid
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.032)";
+  // Halo crimson doux en haut à droite
+  const haloTop = ctx.createRadialGradient(W - 220, 120, 20, W - 220, 120, 620);
+  haloTop.addColorStop(0, "rgba(225, 29, 72, 0.08)");
+  haloTop.addColorStop(1, "rgba(225, 29, 72, 0)");
+  ctx.fillStyle = haloTop;
+  ctx.fillRect(0, 0, W, H);
+
+  // Micro-grille architecturale
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.028)";
   ctx.lineWidth = 1;
   for (let gx = 0; gx < W; gx += 60) {
     ctx.beginPath();
@@ -137,79 +279,96 @@ export async function exportDetailedChartImage(
 
   // Barre laser supérieure Crimson
   const topBarGrad = ctx.createLinearGradient(0, 0, W, 0);
-  topBarGrad.addColorStop(0, "#9f1239");
-  topBarGrad.addColorStop(0.5, "#e11d48");
+  topBarGrad.addColorStop(0, "#881337");
+  topBarGrad.addColorStop(0.45, "#e11d48");
   topBarGrad.addColorStop(1, "#fb7185");
   ctx.fillStyle = topBarGrad;
   ctx.fillRect(0, 0, W, 10);
 
   // ========================================================
-  // 2. HEADER EXÉCUTIF COPROD ATS
+  // 2. HEADER EXÉCUTIF FLOTTANT COPROD ATS
   // ========================================================
-  const padX = 72;
+  const padX = 68;
+  const headerY = 34;
+  const headerH = 112;
 
-  // Emblem ATS
-  drawRoundedRect(ctx, padX, 42, 86, 86, 22);
-  const emblemGrad = ctx.createLinearGradient(padX, 42, padX + 86, 128);
+  ctx.save();
+  ctx.shadowColor = "rgba(15, 23, 42, 0.06)";
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 8;
+  drawRoundedRect(ctx, padX, headerY, W - padX * 2, headerH, 24);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+  ctx.fill();
+  ctx.restore();
+
+  drawRoundedRect(ctx, padX, headerY, W - padX * 2, headerH, 24);
+  ctx.strokeStyle = "rgba(225, 29, 72, 0.16)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Emblem ATS sculpté
+  const embX = padX + 24;
+  const embY = headerY + 18;
+  drawRoundedRect(ctx, embX, embY, 76, 76, 20);
+  const emblemGrad = ctx.createLinearGradient(embX, embY, embX + 76, embY + 76);
   emblemGrad.addColorStop(0, "#e11d48");
   emblemGrad.addColorStop(1, "#9f1239");
   ctx.fillStyle = emblemGrad;
   ctx.fill();
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = '800 30px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+  ctx.font = '800 28px "Plus Jakarta Sans", "Segoe UI", sans-serif';
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("ATS", padX + 43, 86);
+  ctx.fillText("ATS", embX + 38, embY + 39);
 
   // Titre & Sous-titre
   ctx.textAlign = "left";
   ctx.fillStyle = "#e11d48";
-  ctx.font = '800 18px "JetBrains Mono", monospace';
+  ctx.font = '800 16px "JetBrains Mono", monospace';
   ctx.fillText(
-    `KYNTUS GROUP · RAPPORT HEBDOMADAIRE COPROD · ${periodLabel}`,
-    padX + 110,
-    60
+    `KYNTUS GROUP  ·  COPROD TELEMETRY  ·  PÉRIODE ${periodLabel}`,
+    embX + 98,
+    headerY + 37
   );
 
   ctx.fillStyle = "#090d16";
-  ctx.font = '800 40px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+  ctx.font = '800 36px "Plus Jakarta Sans", "Segoe UI", sans-serif';
   ctx.fillText(
     `ÉVOLUTION HEBDOMADAIRE — ACTIVITÉ ${activityLabel}`,
-    padX + 110,
-    102
+    embX + 98,
+    headerY + 77
   );
 
-  // Badges droite (Territoire + Date)
-  ctx.textAlign = "right";
-  const pillW = 290;
-  const pillX = W - padX - pillW;
-  drawRoundedRect(ctx, pillX, 44, pillW, 44, 22);
-  ctx.fillStyle = "#fff1f2";
+  // Badge Territoire & Métadonnées droite
+  const pillW = 284;
+  const pillX = W - padX - 24 - pillW;
+  drawRoundedRect(ctx, pillX, headerY + 18, pillW, 40, 20);
+  const pillGrad = ctx.createLinearGradient(pillX, headerY + 18, pillX + pillW, headerY + 58);
+  pillGrad.addColorStop(0, "#e11d48");
+  pillGrad.addColorStop(1, "#be123c");
+  ctx.fillStyle = pillGrad;
   ctx.fill();
-  ctx.strokeStyle = "rgba(225, 29, 72, 0.35)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
 
-  ctx.fillStyle = "#be123c";
-  ctx.font = '800 20px "JetBrains Mono", monospace';
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '800 18px "JetBrains Mono", monospace';
   ctx.textAlign = "center";
-  ctx.fillText(regionLabel, pillX + pillW / 2, 67);
+  ctx.fillText(regionLabel, pillX + pillW / 2, headerY + 39);
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#64748b";
-  ctx.font = '600 17px "JetBrains Mono", monospace';
+  ctx.font = '700 15px "JetBrains Mono", monospace';
   const sourceInfo = fileName
-    ? `${fileName}  ·  Exporté le ${nowStr}`
+    ? `${fileName}  ·  ${nowStr}`
     : `Exporté le ${nowStr}`;
-  ctx.fillText(sourceInfo, W - padX, 114);
+  ctx.fillText(sourceInfo, W - padX - 24, headerY + 82);
 
   // ========================================================
-  // 3. STRIP DES 5 CARTES KPI
+  // 3. STRIP DES 5 CARTES KPI (SANS "KPI-01", ICÔNES VECTORIELLES)
   // ========================================================
-  const kpiY = 160;
-  const kpiH = 148;
-  const kpiGap = 24;
+  const kpiY = 172;
+  const kpiH = 160;
+  const kpiGap = 22;
   const kpiW = (W - padX * 2 - kpiGap * 4) / 5;
 
   const tauxTitle =
@@ -219,33 +378,39 @@ export async function exportDetailedChartImage(
       ? "TAUX RACC MOYEN"
       : "TAUX GLOBAL MOYEN";
 
-  const kpiItems = [
+  const kpiItems: Array<{
+    title: string;
+    value: string;
+    sub: string;
+    color: string;
+    deep: string;
+    icon: KpiIconType;
+  }> = [
     {
-      code: "KPI-01",
       title: "VOLUME TOTAL",
       value: formatNum(kpis.volumeTotal),
       sub: "Interventions totales",
       color: "#e11d48",
-      soft: "#fff1f2",
+      deep: "#9f1239",
+      icon: "sigma",
     },
     {
-      code: "KPI-02",
       title: "VOLUME OK",
       value: formatNum(kpis.volumeOk),
       sub: "Clôture terminée",
       color: "#059669",
-      soft: "#ecfdf5",
+      deep: "#065f46",
+      icon: "check",
     },
     {
-      code: "KPI-03",
       title: tauxTitle,
       value: formatPct(kpis.tauxMoyen),
       sub: "Taux global pondéré",
       color: "#ea580c",
-      soft: "#fff7ed",
+      deep: "#9a3412",
+      icon: "percent",
     },
     {
-      code: "KPI-04",
       title: "VOLUME MOYEN / SEM.",
       value: kpis.volumeMoyenSemaine.toLocaleString("fr-FR", {
         minimumFractionDigits: 1,
@@ -255,80 +420,101 @@ export async function exportDetailedChartImage(
         ? `Moyenne S1 → S${kpis.maxSemaine}`
         : "Interventions / sem.",
       color: "#2563eb",
-      soft: "#eff6ff",
+      deep: "#1e40af",
+      icon: "trend",
     },
     {
-      code: "KPI-05",
       title: "VOLUME MAX",
       value: formatNum(kpis.volumeMax),
       sub: kpis.semaineMax
         ? `Pic d'activité · S${kpis.semaineMax}`
         : "Pic hebdomadaire",
       color: "#7c3aed",
-      soft: "#f5f3ff",
+      deep: "#5b21b6",
+      icon: "star",
     },
   ];
 
   kpiItems.forEach((item, idx) => {
     const x = padX + idx * (kpiW + kpiGap);
 
-    // Shadow + Card Surface
     ctx.save();
-    ctx.shadowColor = "rgba(15, 23, 42, 0.07)";
-    ctx.shadowBlur = 22;
+    ctx.shadowColor = "rgba(15, 23, 42, 0.065)";
+    ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 8;
-    drawRoundedRect(ctx, x, kpiY, kpiW, kpiH, 20);
+    drawRoundedRect(ctx, x, kpiY, kpiW, kpiH, 22);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.restore();
 
-    drawRoundedRect(ctx, x, kpiY, kpiW, kpiH, 20);
+    drawRoundedRect(ctx, x, kpiY, kpiW, kpiH, 22);
     ctx.strokeStyle = "rgba(15, 23, 42, 0.08)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Accent bar gauche
-    drawRoundedRect(ctx, x, kpiY + 18, 6, kpiH - 36, 4);
+    // Accent top bar fin
+    drawTopRoundedRect(ctx, x + 22, kpiY, kpiW - 44, 5, 4);
     ctx.fillStyle = item.color;
     ctx.fill();
 
-    // Code pill
-    drawRoundedRect(ctx, x + 22, kpiY + 18, 86, 26, 8);
-    ctx.fillStyle = item.soft;
-    ctx.fill();
-    ctx.fillStyle = item.color;
-    ctx.font = '800 14px "JetBrains Mono", monospace';
-    ctx.textAlign = "center";
-    ctx.fillText(item.code, x + 65, kpiY + 32);
-
-    // Label
+    // Titre principal de l'indicateur en haut à gauche
     ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = "#475569";
-    ctx.font = '800 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(item.title, x + 22, kpiY + 64);
+    ctx.font = '800 17px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(item.title, x + 24, kpiY + 38);
 
-    // Big Value
+    // Pod icône vectorielle en haut à droite
+    const podSize = 46;
+    const podX = x + kpiW - podSize - 20;
+    const podY = kpiY + 18;
+    drawRoundedRect(ctx, podX, podY, podSize, podSize, 14);
+    const podGrad = ctx.createLinearGradient(
+      podX,
+      podY,
+      podX + podSize,
+      podY + podSize
+    );
+    podGrad.addColorStop(0, item.color);
+    podGrad.addColorStop(1, item.deep);
+    ctx.fillStyle = podGrad;
+    ctx.fill();
+    drawKpiVectorIcon(ctx, item.icon, podX + podSize / 2, podY + podSize / 2);
+
+    // Valeur géante au centre
     ctx.fillStyle = "#090d16";
-    ctx.font = '800 44px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(item.value, x + 22, kpiY + 106);
+    ctx.font = '800 48px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(item.value, x + 24, kpiY + 92);
 
-    // Sublabel
+    // Ligne séparatrice + footer avec pastille colorée
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.065)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + 24, kpiY + 124);
+    ctx.lineTo(x + kpiW - 24, kpiY + 124);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(x + 30, kpiY + 141, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = item.color;
+    ctx.fill();
+
     ctx.fillStyle = "#64748b";
-    ctx.font = '700 14px "JetBrains Mono", monospace';
-    ctx.fillText(item.sub, x + 22, kpiY + 132);
+    ctx.font = '700 15px "JetBrains Mono", monospace';
+    ctx.fillText(item.sub, x + 44, kpiY + 142);
   });
 
   // ========================================================
-  // 4. CARTE GRAPHIQUE ULTRA-DÉTAILLÉE (AXES X + Y + VALEURS)
+  // 4. CARTE GRAPHIQUE HD (ZÉRO CHEVAUCHEMENT + SPLINE EXACTE)
   // ========================================================
   const chartCardX = padX;
-  const chartCardY = 336;
+  const chartCardY = 358;
   const chartCardW = W - padX * 2;
-  const chartCardH = 918;
+  const chartCardH = 876;
 
   ctx.save();
   ctx.shadowColor = "rgba(15, 23, 42, 0.07)";
-  ctx.shadowBlur = 28;
+  ctx.shadowBlur = 30;
   ctx.shadowOffsetY = 10;
   drawRoundedRect(ctx, chartCardX, chartCardY, chartCardW, chartCardH, 26);
   ctx.fillStyle = "#ffffff";
@@ -337,40 +523,44 @@ export async function exportDetailedChartImage(
 
   drawRoundedRect(ctx, chartCardX, chartCardY, chartCardW, chartCardH, 26);
   ctx.strokeStyle = "rgba(225, 29, 72, 0.16)";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.stroke();
 
-  // Légende interne
-  const legendY = chartCardY + 46;
+  // Bandeau haut interne du graphique
+  const topStripY = chartCardY + 44;
   let legendX = chartCardX + 42;
   const legendItems = [
-    { label: "VOLUME TOTAL", color: "#e11d48", type: "box" as const },
-    { label: "VOLUME OK", color: "#059669", type: "box" as const },
+    { label: "VOLUME TOTAL", color: "#e11d48", kind: "box" as const },
+    { label: "VOLUME OK", color: "#059669", kind: "box" as const },
     ...(kpis.semaineMax
       ? [
           {
             label: `PIC MAX (S${kpis.semaineMax})`,
             color: "#7c3aed",
-            type: "box" as const,
+            kind: "box" as const,
           },
         ]
       : []),
-    { label: `COURBE % ${activityLabel}`, color: "#059669", type: "line" as const },
+    {
+      label: `COURBE % ${activityLabel}`,
+      color: "#059669",
+      kind: "line" as const,
+    },
   ];
 
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   legendItems.forEach((leg) => {
-    if (leg.type === "box") {
-      drawRoundedRect(ctx, legendX, legendY - 9, 18, 18, 5);
+    if (leg.kind === "box") {
+      drawRoundedRect(ctx, legendX, topStripY - 9, 18, 18, 5);
       ctx.fillStyle = leg.color;
       ctx.fill();
       legendX += 28;
     } else {
       ctx.fillStyle = leg.color;
-      ctx.fillRect(legendX, legendY - 2.5, 28, 5);
+      ctx.fillRect(legendX, topStripY - 2.5, 28, 5);
       ctx.beginPath();
-      ctx.arc(legendX + 14, legendY, 6, 0, Math.PI * 2);
+      ctx.arc(legendX + 14, topStripY, 6, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
       ctx.strokeStyle = leg.color;
@@ -378,71 +568,70 @@ export async function exportDetailedChartImage(
       ctx.stroke();
       legendX += 38;
     }
-    ctx.fillStyle = "#334155";
+    ctx.fillStyle = "#1e293b";
     ctx.font = '800 17px "JetBrains Mono", monospace';
-    ctx.fillText(leg.label, legendX, legendY);
-    legendX += ctx.measureText(leg.label).width + 42;
+    ctx.fillText(leg.label, legendX, topStripY);
+    legendX += ctx.measureText(leg.label).width + 38;
   });
 
-  // Sous-titre d'unités à droite de la légende
   ctx.textAlign = "right";
   ctx.fillStyle = "#64748b";
-  ctx.font = '700 16px "JetBrains Mono", monospace';
+  ctx.font = '700 15px "JetBrains Mono", monospace';
   ctx.fillText(
-    "AXE GAUCHE : INTERVENTIONS   |   AXE DROIT : % RÉALISATION",
+    "BARRES = VOLUMES (AXE GAUCHE)   |   COURBE = TAUX % (AXE DROIT)",
     chartCardX + chartCardW - 42,
-    legendY
+    topStripY
   );
 
-  // Dimensions exactes de la zone de tracé
-  const plotLeft = chartCardX + 118;
-  const plotRight = chartCardX + chartCardW - 118;
-  const plotTop = chartCardY + 128;
-  const plotBottom = chartCardY + chartCardH - 118;
+  // Dimensions zone de tracé
+  const plotLeft = chartCardX + 122;
+  const plotRight = chartCardX + chartCardW - 122;
+  const plotTop = chartCardY + 116;
+  const plotBottom = chartCardY + chartCardH - 114;
   const plotW = plotRight - plotLeft;
   const plotH = plotBottom - plotTop;
 
+  // Headroom 1.62x sur l'axe gauche -> les barres max montent à ~60%,
+  // laissant la courbe % (65%-90%) flotter proprement AU-DESSUS sans collision !
   const rawMaxVol = Math.max(
     ...data.map((d) => Math.max(d.volumeTotal, d.volumeOk)),
     1
   );
-  const niceYMax = computeNiceVolumeMax(rawMaxVol);
+  const niceYMax = computeNiceVolumeMax(rawMaxVol, 1.62);
 
-  // Grilles horizontales + Axe Y Gauche (Volumes) + Axe Y Droite (%)
-  const gridSteps = 4;
-  for (let s = 0; s <= gridSteps; s++) {
-    const ratio = s / gridSteps;
+  // Grilles horizontales + Axe Y Gauche + Axe Y Droite
+  for (let s = 0; s <= 4; s++) {
+    const ratio = s / 4;
     const y = plotBottom - ratio * plotH;
 
-    // Ligne horizontale
     ctx.beginPath();
     ctx.setLineDash(s === 0 ? [] : [8, 8]);
     ctx.strokeStyle =
-      s === 0 ? "rgba(225, 29, 72, 0.35)" : "rgba(15, 23, 42, 0.09)";
+      s === 0 ? "rgba(225, 29, 72, 0.35)" : "rgba(15, 23, 42, 0.085)";
     ctx.lineWidth = s === 0 ? 2.5 : 1.5;
     ctx.moveTo(plotLeft, y);
     ctx.lineTo(plotRight, y);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Valeur Axe Y Gauche (Volume)
+    // Axe Y Gauche (Volumes)
     const volTick = Math.round(niceYMax * ratio);
     ctx.textAlign = "right";
     ctx.fillStyle = "#334155";
     ctx.font = '800 19px "JetBrains Mono", monospace';
-    ctx.fillText(formatNum(volTick), plotLeft - 20, y);
+    ctx.fillText(formatNum(volTick), plotLeft - 22, y);
 
-    // Valeur Axe Y Droite (%)
+    // Axe Y Droite (%)
     const pctTick = Math.round(ratio * 100);
     ctx.textAlign = "left";
     ctx.fillStyle = "#059669";
     ctx.font = '800 19px "JetBrains Mono", monospace';
-    ctx.fillText(`${pctTick}%`, plotRight + 20, y);
+    ctx.fillText(`${pctTick}%`, plotRight + 22, y);
   }
 
-  // Titres verticaux des axes Y
+  // Titres verticaux des deux axes Y
   ctx.save();
-  ctx.translate(chartCardX + 32, plotTop + plotH / 2);
+  ctx.translate(chartCardX + 34, plotTop + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
   ctx.fillStyle = "#e11d48";
@@ -451,7 +640,7 @@ export async function exportDetailedChartImage(
   ctx.restore();
 
   ctx.save();
-  ctx.translate(chartCardX + chartCardW - 30, plotTop + plotH / 2);
+  ctx.translate(chartCardX + chartCardW - 34, plotTop + plotH / 2);
   ctx.rotate(Math.PI / 2);
   ctx.textAlign = "center";
   ctx.fillStyle = "#059669";
@@ -459,33 +648,40 @@ export async function exportDetailedChartImage(
   ctx.fillText(`TAUX % ${activityLabel}`, 0, 0);
   ctx.restore();
 
-  // Tracé des barres + courbe + chiffres détaillés
+  // Paramètres des colonnes
   const count = Math.max(data.length, 1);
   const slotW = plotW / count;
   const isDense = count > 26;
-  const barGap = Math.max(3, Math.min(8, slotW * 0.08));
-  const barW = Math.max(8, Math.min(34, (slotW * 0.72 - barGap) / 2));
+  const barGap = Math.max(4, Math.min(9, slotW * 0.08));
+  const barW = Math.max(9, Math.min(38, (slotW * 0.72 - barGap) / 2));
 
-  const curvePts: Array<{ x: number; y: number; taux: number; isPeak: boolean }> =
-    [];
+  const curvePts: Array<{
+    x: number;
+    y: number;
+    taux: number;
+    isPeak: boolean;
+  }> = [];
 
-  // 4A. Aura colonne Pic Max + Barres + Labels Volumes
+  // 4A. Bandes alternées + Barres + Valeurs
   data.forEach((row, idx) => {
     const centerX = plotLeft + (idx + 0.5) * slotW;
     const isPeak = kpis.semaineMax !== null && row.semaine === kpis.semaineMax;
 
-    // Mise en valeur verticale de la semaine Pic Max
+    // Mise en valeur verticale subtile pour chaque colonne impaire ou Pic Max
     if (isPeak) {
       drawRoundedRect(
         ctx,
         centerX - slotW * 0.46,
-        plotTop - 16,
+        plotTop - 12,
         slotW * 0.92,
-        plotH + 16,
+        plotH + 12,
         14
       );
-      ctx.fillStyle = "rgba(124, 58, 237, 0.07)";
+      ctx.fillStyle = "rgba(124, 58, 237, 0.075)";
       ctx.fill();
+    } else if (idx % 2 === 1) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.014)";
+      ctx.fillRect(centerX - slotW / 2, plotTop, slotW, plotH);
     }
 
     const totalH = Math.max(4, (row.volumeTotal / niceYMax) * plotH);
@@ -496,7 +692,7 @@ export async function exportDetailedChartImage(
     const totalY = plotBottom - totalH;
     const okY = plotBottom - okH;
 
-    // Barre Volume Total (Crimson ou Violet Pic Max)
+    // Barre Volume Total
     const totalGrad = ctx.createLinearGradient(0, totalY, 0, plotBottom);
     if (isPeak) {
       totalGrad.addColorStop(0, "#7c3aed");
@@ -505,46 +701,67 @@ export async function exportDetailedChartImage(
       totalGrad.addColorStop(0, "#e11d48");
       totalGrad.addColorStop(1, "#fb7185");
     }
-    drawRoundedRect(ctx, totalX, totalY, barW, totalH, Math.min(8, barW / 2));
+    drawTopRoundedRect(
+      ctx,
+      totalX,
+      totalY,
+      barW,
+      totalH,
+      Math.min(8, barW / 2)
+    );
     ctx.fillStyle = totalGrad;
     ctx.fill();
 
-    // Barre Volume OK (Emerald)
+    // Barre Volume OK
     const okGrad = ctx.createLinearGradient(0, okY, 0, plotBottom);
     okGrad.addColorStop(0, "#059669");
     okGrad.addColorStop(1, "#34d399");
-    drawRoundedRect(ctx, okX, okY, barW, okH, Math.min(8, barW / 2));
+    drawTopRoundedRect(ctx, okX, okY, barW, okH, Math.min(8, barW / 2));
     ctx.fillStyle = okGrad;
     ctx.fill();
 
-    // Chiffres exacts des barres (Total & OK) — 100% lisibles
+    // Coordonnée exacte de la courbe % (alignée sur l'axe droit 0..100%)
+    const rateRatio = Math.min(100, Math.max(0, row.taux)) / 100;
+    const rateY = plotBottom - rateRatio * plotH;
+    curvePts.push({ x: centerX, y: rateY, taux: row.taux, isPeak });
+
+    // Chiffres exacts des barres (Total & OK) avec anti-collision courbe
     const valFontSize = isDense ? 13 : count > 18 ? 15 : 17;
     ctx.font = `800 ${valFontSize}px "JetBrains Mono", monospace`;
     ctx.textAlign = "center";
 
-    // Label Volume Total au-dessus de la barre Total
-    ctx.fillStyle = isPeak ? "#6d28d9" : "#be123c";
-    if (isDense) {
+    // Si la courbe passe très proche du haut de la barre, placer le chiffre proprement à l'intérieur
+    const totalNearCurve = Math.abs(totalY - rateY) < 38 && totalH > 34;
+    if (totalNearCurve) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(String(row.volumeTotal), totalX + barW / 2, totalY + 18);
+    } else if (isDense) {
       ctx.save();
       ctx.translate(totalX + barW / 2, totalY - 8);
       ctx.rotate(-Math.PI / 2);
       ctx.textAlign = "left";
+      ctx.fillStyle = isPeak ? "#6d28d9" : "#be123c";
       ctx.fillText(String(row.volumeTotal), 0, 0);
       ctx.restore();
     } else {
+      ctx.fillStyle = isPeak ? "#6d28d9" : "#be123c";
       ctx.fillText(String(row.volumeTotal), totalX + barW / 2, totalY - 14);
     }
 
-    // Label Volume OK au-dessus (ou dans) la barre OK
-    ctx.fillStyle = "#047857";
-    if (isDense) {
+    const okNearCurve = Math.abs(okY - rateY) < 38 && okH > 34;
+    if (okNearCurve) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(String(row.volumeOk), okX + barW / 2, okY + 18);
+    } else if (isDense) {
       ctx.save();
       ctx.translate(okX + barW / 2, okY - 8);
       ctx.rotate(-Math.PI / 2);
       ctx.textAlign = "left";
+      ctx.fillStyle = "#047857";
       ctx.fillText(String(row.volumeOk), 0, 0);
       ctx.restore();
     } else {
+      ctx.fillStyle = "#047857";
       ctx.fillText(String(row.volumeOk), okX + barW / 2, okY - 14);
     }
 
@@ -553,67 +770,69 @@ export async function exportDetailedChartImage(
     ctx.textAlign = "center";
     ctx.fillStyle = isPeak ? "#7c3aed" : "#334155";
     ctx.font = `800 ${xFontSize}px "JetBrains Mono", monospace`;
-    ctx.fillText(row.label, centerX, plotBottom + 32);
+    ctx.fillText(row.label, centerX, plotBottom + 30);
 
-    // Badge Pic Max sous l'axe X
     if (isPeak) {
-      drawRoundedRect(ctx, centerX - 38, plotBottom + 50, 76, 24, 12);
+      drawRoundedRect(ctx, centerX - 40, plotBottom + 48, 80, 24, 12);
       ctx.fillStyle = "#7c3aed";
       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.font = '800 12px "JetBrains Mono", monospace';
-      ctx.fillText("PIC MAX", centerX, plotBottom + 63);
+      ctx.fillText("PIC MAX", centerX, plotBottom + 61);
     }
-
-    // Coordonnée courbe %
-    const rateRatio = Math.min(100, Math.max(0, row.taux)) / 100;
-    const rateY = plotBottom - rateRatio * plotH;
-    curvePts.push({ x: centerX, y: rateY, taux: row.taux, isPeak });
   });
 
-  // 4B. Courbe lissée % avec Glow Émeraude
+  // 4B. Voile dégradé ultra-léger sous la courbe % + Courbe Spline EXACTE
   if (curvePts.length >= 2) {
+    // Remplissage subtil sous la courbe
     ctx.save();
-    ctx.shadowColor = "rgba(5, 150, 105, 0.35)";
-    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    traceExactSpline(ctx, curvePts, plotTop, plotBottom);
+    const lastPt = curvePts[curvePts.length - 1];
+    ctx.lineTo(lastPt.x, plotBottom);
+    ctx.lineTo(curvePts[0].x, plotBottom);
+    ctx.closePath();
+    const areaGrad = ctx.createLinearGradient(0, plotTop, 0, plotBottom);
+    areaGrad.addColorStop(0, "rgba(5, 150, 105, 0.11)");
+    areaGrad.addColorStop(0.55, "rgba(5, 150, 105, 0.025)");
+    areaGrad.addColorStop(1, "rgba(5, 150, 105, 0)");
+    ctx.fillStyle = areaGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Tracé de la courbe qui traverse EXACTEMENT chaque point
+    ctx.save();
+    ctx.shadowColor = "rgba(5, 150, 105, 0.32)";
+    ctx.shadowBlur = 12;
     ctx.shadowOffsetY = 4;
     ctx.strokeStyle = "#059669";
-    ctx.lineWidth = 4.5;
+    ctx.lineWidth = 4.2;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
 
     ctx.beginPath();
-    ctx.moveTo(curvePts[0].x, curvePts[0].y);
-    for (let i = 0; i < curvePts.length - 1; i++) {
-      const curr = curvePts[i];
-      const next = curvePts[i + 1];
-      const midX = (curr.x + next.x) / 2;
-      const midY = (curr.y + next.y) / 2;
-      ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
-    }
-    const last = curvePts[curvePts.length - 1];
-    ctx.lineTo(last.x, last.y);
+    traceExactSpline(ctx, curvePts, plotTop, plotBottom);
     ctx.stroke();
     ctx.restore();
   }
 
-  // 4C. Points + Badges % sur chaque semaine
+  // 4C. Points sur la courbe + Badges % (centrés exactement au-dessus de chaque point)
   curvePts.forEach((pt, idx) => {
-    // Point circulaire
+    // Cercle blanc centré sur la spline
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, pt.isPeak ? 8 : 6.5, 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, pt.isPeak ? 8.5 : 7, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
     ctx.strokeStyle = pt.isPeak ? "#7c3aed" : "#059669";
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
-    // Pilule % lisible (décalage vertical alterné si très dense)
-    const staggerY = isDense && idx % 2 === 1 ? -46 : -24;
-    const badgeY = Math.max(plotTop - 36, pt.y + staggerY);
+    // Badge % au-dessus du point
+    const staggerY = isDense && idx % 2 === 1 ? -46 : -26;
+    const badgeY = Math.max(plotTop - 22, pt.y + staggerY);
     const pctText = `${Math.round(pt.taux)}%`;
-    const pillWidth = isDense ? 46 : 56;
-    const pillHeight = 24;
+    const pillWidth = isDense ? 48 : 58;
+    const pillHeight = 26;
 
     drawRoundedRect(
       ctx,
@@ -621,33 +840,30 @@ export async function exportDetailedChartImage(
       badgeY - pillHeight / 2,
       pillWidth,
       pillHeight,
-      10
+      11
     );
-    ctx.fillStyle =
-      pt.taux >= 75
-        ? "#ecfdf5"
-        : pt.taux >= 65
-        ? "#fff7ed"
-        : "#fff1f2";
+
+    const isHigh = pt.taux >= 75;
+    const isMed = pt.taux >= 65 && pt.taux < 75;
+
+    ctx.fillStyle = isHigh ? "#ecfdf5" : isMed ? "#fff7ed" : "#fff1f2";
     ctx.fill();
-    ctx.strokeStyle =
-      pt.taux >= 75
-        ? "rgba(5, 150, 105, 0.45)"
-        : pt.taux >= 65
-        ? "rgba(234, 88, 12, 0.45)"
-        : "rgba(225, 29, 72, 0.45)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = isHigh
+      ? "rgba(5, 150, 105, 0.45)"
+      : isMed
+      ? "rgba(234, 88, 12, 0.45)"
+      : "rgba(225, 29, 72, 0.45)";
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     ctx.textAlign = "center";
-    ctx.fillStyle =
-      pt.taux >= 75 ? "#047857" : pt.taux >= 65 ? "#c2410c" : "#be123c";
+    ctx.fillStyle = isHigh ? "#047857" : isMed ? "#c2410c" : "#be123c";
     ctx.font = `800 ${isDense ? 13 : 14}px "JetBrains Mono", monospace`;
     ctx.fillText(pctText, pt.x, badgeY + 0.5);
   });
 
   // ========================================================
-  // 5. BANDEAU SYNTHÈSE EXÉCUTIVE EN BAS
+  // 5. SYNTHÈSE EXÉCUTIVE (4 BLOCS CHIFFRÉS)
   // ========================================================
   const bestWeek = data.reduce<WeeklyStatDto | null>(
     (best, cur) => (!best || cur.taux > best.taux ? cur : best),
@@ -666,9 +882,9 @@ export async function exportDetailedChartImage(
   const tauxEchec =
     kpis.volumeTotal > 0 ? (totalEchecs / kpis.volumeTotal) * 100 : 0;
 
-  const stripY = 1280;
-  const stripH = 124;
-  const stripGap = 24;
+  const stripY = 1260;
+  const stripH = 128;
+  const stripGap = 22;
   const stripW = (W - padX * 2 - stripGap * 3) / 4;
 
   const insights = [
@@ -678,7 +894,7 @@ export async function exportDetailedChartImage(
         ? `${bestWeek.label}  ·  ${formatPct(bestWeek.taux)}`
         : "N/A",
       detail: bestWeek
-        ? `${formatNum(bestWeek.volumeOk)} OK sur ${formatNum(bestWeek.volumeTotal)} inter.`
+        ? `${formatNum(bestWeek.volumeOk)} OK sur ${formatNum(bestWeek.volumeTotal)} interventions`
         : "",
       color: "#059669",
     },
@@ -688,14 +904,14 @@ export async function exportDetailedChartImage(
         ? `${worstWeek.label}  ·  ${formatPct(worstWeek.taux)}`
         : "N/A",
       detail: worstWeek
-        ? `${formatNum(worstWeek.volumeOk)} OK sur ${formatNum(worstWeek.volumeTotal)} inter.`
+        ? `${formatNum(worstWeek.volumeOk)} OK sur ${formatNum(worstWeek.volumeTotal)} interventions`
         : "",
       color: "#ea580c",
     },
     {
       label: "TOTAL ÉCHECS / NON-CLOS",
       value: `${formatNum(totalEchecs)}  (${formatPct(tauxEchec)})`,
-      detail: `Sur ${formatNum(kpis.volumeTotal)} interventions analysées`,
+      detail: `Écart sur ${formatNum(kpis.volumeTotal)} interventions analysées`,
       color: "#e11d48",
     },
     {
@@ -711,46 +927,206 @@ export async function exportDetailedChartImage(
 
   insights.forEach((ins, idx) => {
     const x = padX + idx * (stripW + stripGap);
-    drawRoundedRect(ctx, x, stripY, stripW, stripH, 18);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+    ctx.save();
+    ctx.shadowColor = "rgba(15, 23, 42, 0.05)";
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    drawRoundedRect(ctx, x, stripY, stripW, stripH, 20);
+    ctx.fillStyle = "#ffffff";
     ctx.fill();
+    ctx.restore();
+
+    drawRoundedRect(ctx, x, stripY, stripW, stripH, 20);
     ctx.strokeStyle = "rgba(15, 23, 42, 0.08)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    drawRoundedRect(ctx, x + 20, stripY + 18, 36, 5, 3);
+    drawRoundedRect(ctx, x + 22, stripY + 18, 42, 5, 3);
     ctx.fillStyle = ins.color;
     ctx.fill();
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#64748b";
     ctx.font = '800 14px "JetBrains Mono", monospace';
-    ctx.fillText(ins.label, x + 20, stripY + 42);
+    ctx.fillText(ins.label, x + 22, stripY + 42);
 
     ctx.fillStyle = "#090d16";
-    ctx.font = '800 26px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(ins.value, x + 20, stripY + 76);
+    ctx.font = '800 28px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(ins.value, x + 22, stripY + 78);
 
     ctx.fillStyle = "#475569";
     ctx.font = '600 14px "JetBrains Mono", monospace';
-    ctx.fillText(ins.detail, x + 20, stripY + 104);
+    ctx.fillText(ins.detail, x + 22, stripY + 108);
   });
 
-  // Footer
+  // ========================================================
+  // 6. LÉGENDE EXPLICATIVE & GUIDE DE LECTURE COMPLET
+  // ========================================================
+  const guideY = 1414;
+  const guideH = 236;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(15, 23, 42, 0.05)";
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 6;
+  drawRoundedRect(ctx, padX, guideY, W - padX * 2, guideH, 22);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+  ctx.fill();
+  ctx.restore();
+
+  drawRoundedRect(ctx, padX, guideY, W - padX * 2, guideH, 22);
+  ctx.strokeStyle = "rgba(225, 29, 72, 0.16)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // En-tête du guide de lecture
+  drawRoundedRect(ctx, padX + 24, guideY + 20, 260, 28, 10);
+  ctx.fillStyle = "#fff1f2";
+  ctx.fill();
+  ctx.fillStyle = "#be123c";
+  ctx.font = '800 14px "JetBrains Mono", monospace';
+  ctx.textAlign = "center";
+  ctx.fillText("LÉGENDE & GUIDE DE LECTURE", padX + 154, guideY + 35);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#64748b";
+  ctx.font = '600 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+  ctx.fillText(
+    "Signification de chaque indicateur, couleur et méthode de calcul affichés sur ce rapport :",
+    padX + 304,
+    guideY + 35
+  );
+
+  // Grille 2 lignes × 3 colonnes
+  const guideCols = 3;
+  const guidePadInner = 28;
+  const guideColGap = 28;
+  const guideCellW =
+    (W - padX * 2 - guidePadInner * 2 - guideColGap * (guideCols - 1)) /
+    guideCols;
+
+  const guideEntries: Array<{
+    swatch: "crimson" | "emerald" | "violet" | "curve" | "thresholds" | "formula";
+    title: string;
+    desc: string;
+  }> = [
+    {
+      swatch: "crimson",
+      title: "Barre Rouge — Volume Total (Axe gauche)",
+      desc: "Nombre total d'interventions enregistrées sur la semaine.",
+    },
+    {
+      swatch: "emerald",
+      title: "Barre Verte — Volume OK (Axe gauche)",
+      desc: "Interventions validées avec statut « Clôture Terminée ».",
+    },
+    {
+      swatch: "violet",
+      title: "Barre Violette — Pic Max Hebdomadaire",
+      desc: "Semaine ayant atteint le volume total record de la période.",
+    },
+    {
+      swatch: "curve",
+      title: `Courbe Verte — Taux % ${activityLabel} (Axe droit 0–100 %)`,
+      desc: "Taux de réussite hebdomadaire = (Volume OK ÷ Volume Total) × 100.",
+    },
+    {
+      swatch: "thresholds",
+      title: "Couleur des Badges % (Seuils de performance)",
+      desc: "Vert ≥ 75 % (Optimal) · Orange 65–74 % (Vigilance) · Rouge < 65 % (Alerte).",
+    },
+    {
+      swatch: "formula",
+      title: "Formules Clés (Moyenne & Échecs)",
+      desc: "Moy./Sem. = Total ÷ Semaine Max · Échecs = Volume Total − Volume OK.",
+    },
+  ];
+
+  guideEntries.forEach((entry, idx) => {
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    const gx = padX + guidePadInner + col * (guideCellW + guideColGap);
+    const gy = guideY + 72 + row * 74;
+
+    // Micro-carte interne douce
+    drawRoundedRect(ctx, gx, gy, guideCellW, 60, 14);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.06)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Swatch visuel à gauche
+    const sx = gx + 16;
+    const sy = gy + 30;
+    if (entry.swatch === "crimson") {
+      drawRoundedRect(ctx, sx, sy - 11, 22, 22, 6);
+      ctx.fillStyle = "#e11d48";
+      ctx.fill();
+    } else if (entry.swatch === "emerald") {
+      drawRoundedRect(ctx, sx, sy - 11, 22, 22, 6);
+      ctx.fillStyle = "#059669";
+      ctx.fill();
+    } else if (entry.swatch === "violet") {
+      drawRoundedRect(ctx, sx, sy - 11, 22, 22, 6);
+      ctx.fillStyle = "#7c3aed";
+      ctx.fill();
+    } else if (entry.swatch === "curve") {
+      ctx.fillStyle = "#059669";
+      ctx.fillRect(sx - 2, sy - 2, 26, 4);
+      ctx.beginPath();
+      ctx.arc(sx + 11, sy, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = "#059669";
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+    } else if (entry.swatch === "thresholds") {
+      [
+        { c: "#059669", dx: 0 },
+        { c: "#ea580c", dx: 9 },
+        { c: "#e11d48", dx: 18 },
+      ].forEach((dot) => {
+        ctx.beginPath();
+        ctx.arc(sx + dot.dx + 2, sy, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = dot.c;
+        ctx.fill();
+      });
+    } else {
+      drawRoundedRect(ctx, sx, sy - 11, 22, 22, 6);
+      ctx.fillStyle = "#2563eb";
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '800 13px "JetBrains Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.fillText("fx", sx + 11, sy + 0.5);
+    }
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = '800 15px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(entry.title, gx + 52, gy + 21);
+
+    ctx.fillStyle = "#475569";
+    ctx.font = '600 13.5px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+    ctx.fillText(entry.desc, gx + 52, gy + 43);
+  });
+
+  // Footer final
   ctx.textAlign = "left";
   ctx.fillStyle = "#94a3b8";
   ctx.font = '700 14px "JetBrains Mono", monospace';
   ctx.fillText(
-    "ATS KYNTUS GROUP · COPROD 2080 TELEMETRY · CAPTURE HD 2400×1480",
+    "ATS KYNTUS GROUP · COPROD 2080 TELEMETRY · CAPTURE HD 2400×1720",
     padX,
-    1446
+    1686
   );
 
   ctx.textAlign = "right";
-  ctx.fillText(`SECTEUR : ${regionLabel} · ${activityLabel}`, W - padX, 1446);
+  ctx.fillText(`SECTEUR : ${regionLabel} · ${activityLabel}`, W - padX, 1686);
 
   // ========================================================
-  // 6. EXPORT PNG + CHOIX DU DOSSIER PAR L'UTILISATEUR
+  // 7. EXPORT PNG + CHOIX DU DOSSIER PAR L'UTILISATEUR
   // ========================================================
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((result) => {
@@ -785,11 +1161,9 @@ export async function exportDetailedChartImage(
       if (err instanceof DOMException && err.name === "AbortError") {
         return "cancelled";
       }
-      // Si la boîte de dialogue native échoue, basculer sur téléchargement direct
     }
   }
 
-  // Fallback universel (téléchargement automatique)
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
