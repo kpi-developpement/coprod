@@ -41,7 +41,6 @@ export default function KpiGrid({ kpis, type }: KpiGridProps) {
   return (
     <section className={styles.grid} aria-label="Indicateurs clés COPROD">
       <KpiCard
-        code="KPI-01"
         title="VOLUME TOTAL"
         value={safeKpis.volumeTotal}
         decimals={0}
@@ -52,7 +51,6 @@ export default function KpiGrid({ kpis, type }: KpiGridProps) {
       />
 
       <KpiCard
-        code="KPI-02"
         title="VOLUME OK"
         value={safeKpis.volumeOk}
         decimals={0}
@@ -63,7 +61,6 @@ export default function KpiGrid({ kpis, type }: KpiGridProps) {
       />
 
       <KpiCard
-        code="KPI-03"
         title={tauxLabel}
         value={safeKpis.tauxMoyen}
         decimals={1}
@@ -75,7 +72,6 @@ export default function KpiGrid({ kpis, type }: KpiGridProps) {
       />
 
       <KpiCard
-        code="KPI-04"
         title="VOLUME MOYEN / SEM."
         value={safeKpis.volumeMoyenSemaine}
         decimals={1}
@@ -86,7 +82,6 @@ export default function KpiGrid({ kpis, type }: KpiGridProps) {
       />
 
       <KpiCard
-        code="KPI-05"
         title="VOLUME MAX"
         value={safeKpis.volumeMax}
         decimals={0}

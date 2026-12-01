@@ -8,7 +8,6 @@ import styles from "./KpiCard.module.css";
 export type KpiAccent = "crimson" | "emerald" | "amber" | "cobalt" | "violet";
 
 interface KpiCardProps {
-  code: string;
   title: string;
   value: number;
   decimals?: number;
@@ -20,7 +19,6 @@ interface KpiCardProps {
 }
 
 export default function KpiCard({
-  code,
   title,
   value,
   decimals = 0,
@@ -40,17 +38,19 @@ export default function KpiCard({
       {/* Liquid Color Flood on Hover */}
       <div className={styles.liquidFlood} aria-hidden="true" />
 
+      {/* Reflet céramique subtil */}
+      <span className={styles.specularSheen} aria-hidden="true" />
+
       {/* Left Telemetry Accent Spine */}
       <span className={styles.accentSpine} aria-hidden="true" />
 
       <div className={styles.inner}>
         <div className={styles.header}>
-          <span className={styles.codeBadge}>{code}</span>
+          <h3 className={styles.title}>{title}</h3>
           <div className={styles.iconPod}>{icon}</div>
         </div>
 
         <div className={styles.metricBlock}>
-          <span className={styles.label}>{title}</span>
           <div className={styles.value}>
             <AnimatedCounter
               value={value}

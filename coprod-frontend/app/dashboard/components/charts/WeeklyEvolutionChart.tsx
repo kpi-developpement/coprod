@@ -5,10 +5,13 @@ import * as THREE from "three";
 import {
   Activity,
   Box,
+  Camera,
+  Check,
   Compass,
   Eye,
   Gauge,
   LayoutGrid,
+  Loader2,
   Maximize2,
   Minimize2,
   Move3d,
@@ -18,11 +21,22 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { RegionFilter, TypeFilter, WeeklyStatDto } from "@/types/coprod";
+import {
+  KpiSummaryDto,
+  RegionFilter,
+  TypeFilter,
+  WeeklyStatDto,
+} from "@/types/coprod";
+import {
+  computeNiceVolumeMax,
+  exportDetailedChartImage,
+} from "./exportChartSnapshot";
 import styles from "./WeeklyEvolutionChart.module.css";
 
 interface WeeklyEvolutionChartProps {
   data: WeeklyStatDto[];
+  kpis: KpiSummaryDto;
+  fileName: string | null;
   region: RegionFilter;
   type: TypeFilter;
   semaineMax: number | null;
@@ -34,14 +48,16 @@ const CAMERA_PRESETS: Record<
   CameraPreset,
   { theta: number; phi: number; zoomFactor: number; targetY: number }
 > = {
-  ISO: { theta: 0.36, phi: 0.44, zoomFactor: 1.0, targetY: 3.6 },
-  CINEMATIC: { theta: -0.54, phi: 0.24, zoomFactor: 0.88, targetY: 4.0 },
-  FRONT: { theta: 0.0, phi: 0.14, zoomFactor: 0.96, targetY: 4.0 },
-  TOP: { theta: 0.0, phi: 1.32, zoomFactor: 1.08, targetY: 1.0 },
+  ISO: { theta: 0.34, phi: 0.42, zoomFactor: 1.0, targetY: 3.8 },
+  CINEMATIC: { theta: -0.52, phi: 0.24, zoomFactor: 0.9, targetY: 4.1 },
+  FRONT: { theta: 0.0, phi: 0.14, zoomFactor: 0.98, targetY: 4.1 },
+  TOP: { theta: 0.0, phi: 1.32, zoomFactor: 1.1, targetY: 1.0 },
 };
 
 const MIN_RADIUS = 9.5;
-const MAX_RADIUS = 54;
+const MAX_RADIUS = 56;
+const MAX_BAR_HEIGHT = 8.4;
+const Y_AXIS_PLANE_PAD = 0.8;
 
 function createWeekLabelsTexture(
   data: WeeklyStatDto[],
@@ -81,8 +97,102 @@ function createWeekLabelsTexture(
   return texture;
 }
 
+/**
+ * Crée une texture d'axe Y 3D parfaitement alignée avec les lignes de grille
+ * (y = 0 .. MAX_BAR_HEIGHT). Coût : 1 seul quad -> 60 FPS garantis.
+ */
+function createYAxisTexture(params: {
+  side: "left" | "right";
+  maxVal: number;
+  suffix: string;
+  accentColor: string;
+  headerLabel: string;
+}): THREE.CanvasTexture {
+  const { side, maxVal, suffix, accentColor, headerLabel } = params;
+  const canvas = document.createElement("canvas");
+  canvas.width = 340;
+  canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const planeH = MAX_BAR_HEIGHT + Y_AXIS_PLANE_PAD * 2;
+    const topWorld = MAX_BAR_HEIGHT + Y_AXIS_PLANE_PAD;
+
+    const worldToPixelY = (yWorld: number) =>
+      ((topWorld - yWorld) / planeH) * canvas.height;
+
+    const axisX = side === "left" ? canvas.width - 28 : 28;
+    const yTopPx = worldToPixelY(MAX_BAR_HEIGHT);
+    const yBottomPx = worldToPixelY(0);
+
+    // Titre de l'axe en haut
+    ctx.fillStyle = accentColor;
+    ctx.font = '800 28px "JetBrains Mono", monospace';
+    ctx.textAlign = side === "left" ? "right" : "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      headerLabel,
+      side === "left" ? axisX - 10 : axisX + 10,
+      Math.max(24, yTopPx - 46)
+    );
+
+    // Ligne verticale de l'axe Y
+    ctx.strokeStyle =
+      side === "left"
+        ? "rgba(225, 29, 72, 0.45)"
+        : "rgba(5, 150, 105, 0.5)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(axisX, yTopPx);
+    ctx.lineTo(axisX, yBottomPx);
+    ctx.stroke();
+
+    // Ticks et chiffres (0%, 25%, 50%, 75%, 100%)
+    for (let step = 0; step <= 4; step++) {
+      const ratio = step / 4;
+      const yWorld = MAX_BAR_HEIGHT * ratio;
+      const py = worldToPixelY(yWorld);
+      const val = Math.round(maxVal * ratio);
+      const label = `${val.toLocaleString("fr-FR")}${suffix}`;
+
+      // Tiret tick
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      if (side === "left") {
+        ctx.moveTo(axisX - 16, py);
+        ctx.lineTo(axisX + 4, py);
+      } else {
+        ctx.moveTo(axisX - 4, py);
+        ctx.lineTo(axisX + 16, py);
+      }
+      ctx.stroke();
+
+      // Chiffre parfaitement aligné
+      ctx.fillStyle = side === "left" ? "#1e293b" : "#047857";
+      ctx.font = '800 38px "JetBrains Mono", monospace';
+      ctx.textAlign = side === "left" ? "right" : "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        label,
+        side === "left" ? axisX - 28 : axisX + 28,
+        py
+      );
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 export default function WeeklyEvolutionChart({
   data,
+  kpis,
+  fileName,
   region,
   type,
   semaineMax,
@@ -98,11 +208,14 @@ export default function WeeklyEvolutionChart({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [hoveredWeek, setHoveredWeek] = useState<WeeklyStatDto | null>(null);
 
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [exportBanner, setExportBanner] = useState<string | null>(null);
+
   const camControlRef = useRef({
-    baseRadius: 27,
+    baseRadius: 29,
     targetTheta: CAMERA_PRESETS.ISO.theta,
     targetPhi: CAMERA_PRESETS.ISO.phi,
-    targetRadius: 27,
+    targetRadius: 29,
     targetX: 0,
     targetY: CAMERA_PRESETS.ISO.targetY,
     autoOrbit: false,
@@ -163,7 +276,40 @@ export default function WeeklyEvolutionChart({
         await document.exitFullscreen();
       }
     } catch {
-      // Ignorer si le navigateur bloque le fullscreen
+      // Ignorer si bloqué
+    }
+  };
+
+  const handleExportSnapshot = async () => {
+    if (data.length === 0 || isExporting) return;
+    setIsExporting(true);
+    setExportBanner(null);
+
+    try {
+      const status = await exportDetailedChartImage({
+        data,
+        kpis,
+        region,
+        type,
+        fileName,
+      });
+
+      if (status === "saved") {
+        setExportBanner("Capture HD enregistrée dans votre dossier !");
+      } else if (status === "downloaded") {
+        setExportBanner("Capture HD téléchargée avec succès !");
+      }
+
+      if (status !== "cancelled") {
+        setTimeout(() => setExportBanner(null), 3600);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Erreur lors de la capture HD.";
+      setExportBanner(msg);
+      setTimeout(() => setExportBanner(null), 4000);
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -180,7 +326,7 @@ export default function WeeklyEvolutionChart({
     if (!container || data.length === 0) return;
 
     const initialW = container.clientWidth || 900;
-    const initialH = container.clientHeight || 460;
+    const initialH = container.clientHeight || 470;
 
     // 1. Scène & Renderer 60 FPS
     const scene = new THREE.Scene();
@@ -189,7 +335,7 @@ export default function WeeklyEvolutionChart({
       36,
       initialW / initialH,
       0.1,
-      220
+      230
     );
 
     const renderer = new THREE.WebGLRenderer({
@@ -219,29 +365,30 @@ export default function WeeklyEvolutionChart({
     fillCool.position.set(0, 8, -18);
     scene.add(fillCool);
 
-    // 3. Dimensions adaptatives
+    // 3. Dimensions adaptatives + Échelle Y arrondie exacte
     const count = data.length;
     const stageWidth = Math.min(Math.max(count * 1.05, 13), 30);
     const slotWidth = stageWidth / count;
     const barW = Math.min(slotWidth * 0.36, 0.48);
     const barD = Math.min(barW * 1.15, 0.5);
-    const maxBarHeight = 8.4;
 
-    const maxVolume = Math.max(
+    const rawMaxVolume = Math.max(
       ...data.map((d) => Math.max(d.volumeTotal, d.volumeOk)),
       1
     );
+    const niceYMax = computeNiceVolumeMax(rawMaxVolume);
 
-    const autoRadius = Math.max(21, stageWidth * 0.96);
+    // Rayon caméra légèrement élargi pour cadrer les deux axes Y
+    const autoRadius = Math.max(24, (stageWidth + 4.5) * 0.96);
     camControlRef.current.baseRadius = autoRadius;
     camControlRef.current.targetRadius = autoRadius;
     camControlRef.current.targetX = 0;
     syncZoomReadout();
 
-    // 4. Plateau Céramique 3D
+    // 4. Plateau Céramique 3D + Axes Y (Gauche Volumes & Droite %)
     const disposables: Array<{ dispose: () => void }> = [];
 
-    const stageGeo = new THREE.BoxGeometry(stageWidth + 2.4, 0.24, 5.4);
+    const stageGeo = new THREE.BoxGeometry(stageWidth + 2.8, 0.24, 5.4);
     const stageMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.28,
@@ -252,32 +399,83 @@ export default function WeeklyEvolutionChart({
     scene.add(stageMesh);
     disposables.push(stageGeo, stageMat);
 
-    const edgeGeo = new THREE.BoxGeometry(stageWidth + 2.4, 0.05, 0.07);
+    const edgeGeo = new THREE.BoxGeometry(stageWidth + 2.8, 0.05, 0.07);
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
     const edgeMesh = new THREE.Mesh(edgeGeo, edgeMat);
     edgeMesh.position.set(0, -0.01, 2.92);
     scene.add(edgeMesh);
     disposables.push(edgeGeo, edgeMat);
 
-    // Grille de référence horizontale
+    // Lignes horizontales de grille (0%, 25%, 50%, 75%, 100%)
     const gridPoints: THREE.Vector3[] = [];
-    for (let step = 1; step <= 4; step++) {
-      const y = (maxBarHeight / 4) * step;
+    for (let step = 0; step <= 4; step++) {
+      const y = (MAX_BAR_HEIGHT / 4) * step;
       gridPoints.push(
-        new THREE.Vector3(-stageWidth / 2 - 0.6, y, -1.65),
-        new THREE.Vector3(stageWidth / 2 + 0.6, y, -1.65)
+        new THREE.Vector3(-stageWidth / 2 - 0.65, y, -1.65),
+        new THREE.Vector3(stageWidth / 2 + 0.65, y, -1.65)
       );
     }
     const gridGeo = new THREE.BufferGeometry().setFromPoints(gridPoints);
     const gridMat = new THREE.LineBasicMaterial({
       color: 0xcbd5e1,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.68,
     });
     scene.add(new THREE.LineSegments(gridGeo, gridMat));
     disposables.push(gridGeo, gridMat);
 
-    // Labels Semaines (1 seul CanvasTexture -> 0 coût FPS)
+    // AXE Y GAUCHE (VOLUMES) — 1 quad CanvasTexture parfaitement aligné
+    const yPlaneH = MAX_BAR_HEIGHT + Y_AXIS_PLANE_PAD * 2;
+    const yPlaneW = 3.2;
+
+    const leftAxisTex = createYAxisTexture({
+      side: "left",
+      maxVal: niceYMax,
+      suffix: "",
+      accentColor: "#e11d48",
+      headerLabel: "VOLUMES",
+    });
+    const leftAxisGeo = new THREE.PlaneGeometry(yPlaneW, yPlaneH);
+    const leftAxisMat = new THREE.MeshBasicMaterial({
+      map: leftAxisTex,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const leftAxisPlane = new THREE.Mesh(leftAxisGeo, leftAxisMat);
+    leftAxisPlane.position.set(
+      -stageWidth / 2 - 0.65 - yPlaneW / 2 + 0.25,
+      MAX_BAR_HEIGHT / 2,
+      -1.62
+    );
+    scene.add(leftAxisPlane);
+    disposables.push(leftAxisTex, leftAxisGeo, leftAxisMat);
+
+    // AXE Y DROIT (% RACC / SAV) — 1 quad CanvasTexture parfaitement aligné
+    const rightAxisTex = createYAxisTexture({
+      side: "right",
+      maxVal: 100,
+      suffix: "%",
+      accentColor: "#059669",
+      headerLabel: type === "SAV" ? "% SAV" : type === "RACC" ? "% RACC" : "% TAUX",
+    });
+    const rightAxisGeo = new THREE.PlaneGeometry(yPlaneW, yPlaneH);
+    const rightAxisMat = new THREE.MeshBasicMaterial({
+      map: rightAxisTex,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const rightAxisPlane = new THREE.Mesh(rightAxisGeo, rightAxisMat);
+    rightAxisPlane.position.set(
+      stageWidth / 2 + 0.65 + yPlaneW / 2 - 0.25,
+      MAX_BAR_HEIGHT / 2,
+      -1.62
+    );
+    scene.add(rightAxisPlane);
+    disposables.push(rightAxisTex, rightAxisGeo, rightAxisMat);
+
+    // Labels Axe X (Semaines)
     const labelTex = createWeekLabelsTexture(data, semaineMax);
     const labelGeo = new THREE.PlaneGeometry(stageWidth, 1.35);
     const labelMat = new THREE.MeshBasicMaterial({
@@ -366,18 +564,20 @@ export default function WeeklyEvolutionChart({
     const hitboxes: THREE.Mesh[] = [];
     const curvePoints: THREE.Vector3[] = [];
     let peakBeacon: THREE.Mesh | null = null;
+    let peakBeaconBaseY = MAX_BAR_HEIGHT;
 
     data.forEach((item, idx) => {
       const x = -stageWidth / 2 + (idx + 0.5) * slotWidth;
       const isPeak = semaineMax !== null && item.semaine === semaineMax;
 
+      // Hauteurs calibrées exactement sur niceYMax (axe Y gauche)
       const targetTotalH = Math.max(
-        0.12,
-        (item.volumeTotal / maxVolume) * maxBarHeight
+        0.1,
+        (item.volumeTotal / niceYMax) * MAX_BAR_HEIGHT
       );
       const targetOkH = Math.max(
         0.08,
-        (item.volumeOk / maxVolume) * maxBarHeight
+        (item.volumeOk / niceYMax) * MAX_BAR_HEIGHT
       );
 
       const totalMesh = new THREE.Mesh(
@@ -407,23 +607,24 @@ export default function WeeklyEvolutionChart({
           metalness: 0.4,
         });
         peakBeacon = new THREE.Mesh(crystalGeo, crystalMat);
-        peakBeacon.position.set(x - barW * 0.48, targetTotalH + 0.95, -0.22);
+        peakBeaconBaseY = targetTotalH + 0.85;
+        peakBeacon.position.set(x - barW * 0.48, peakBeaconBaseY, -0.22);
         scene.add(peakBeacon);
         disposables.push(crystalGeo, crystalMat);
       }
 
+      // Hauteur de la courbe % calibrée exactement sur 0..100% (axe Y droit)
       const rateY =
-        1.1 +
-        (Math.min(100, Math.max(0, item.taux)) / 100) * (maxBarHeight + 0.8);
+        (Math.min(100, Math.max(0, item.taux)) / 100) * MAX_BAR_HEIGHT;
       curvePoints.push(new THREE.Vector3(x, rateY, 1.05));
 
       const hitGeo = new THREE.BoxGeometry(
         slotWidth * 0.96,
-        maxBarHeight + 2.4,
+        MAX_BAR_HEIGHT + 2.0,
         2.8
       );
       const hitMesh = new THREE.Mesh(hitGeo, hitboxMat);
-      hitMesh.position.set(x, (maxBarHeight + 2.4) / 2, 0.15);
+      hitMesh.position.set(x, (MAX_BAR_HEIGHT + 2.0) / 2, 0.15);
       hitMesh.userData = { weekIndex: idx };
       scene.add(hitMesh);
       hitboxes.push(hitMesh);
@@ -499,7 +700,7 @@ export default function WeeklyEvolutionChart({
     scene.add(hoverRing);
     disposables.push(ringGeo, ringMat);
 
-    // 7. Interactions Souris (Orbit, Pan Clic-Droit/Shift, Zoom Molette, Raycast)
+    // 7. Interactions Souris (Orbit, Pan, Zoom Molette, Raycast)
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2(-99, -99);
     let dragMode: "none" | "orbit" | "pan" = "none";
@@ -672,8 +873,6 @@ export default function WeeklyEvolutionChart({
       const easedRise = 1 - Math.pow(1 - riseProgress, 3);
 
       const ctrl = camControlRef.current;
-
-      // Auto-Orbit cinématique doux quand activé et hors drag
       if (ctrl.autoOrbit && dragMode === "none") {
         ctrl.targetTheta = Math.sin(now * 0.00045) * 0.65;
       }
@@ -728,7 +927,7 @@ export default function WeeklyEvolutionChart({
 
       for (let i = 0; i < barEntries.length; i++) {
         const entry = barEntries[i];
-        const hoverBoost = i === activeHoverIdx ? 1.07 : 1.0;
+        const hoverBoost = i === activeHoverIdx ? 1.06 : 1.0;
         const hTotal = entry.targetTotalH * easedRise * hoverBoost;
         const hOk = entry.targetOkH * easedRise * hoverBoost;
 
@@ -740,7 +939,7 @@ export default function WeeklyEvolutionChart({
       if (peakBeacon) {
         peakBeacon.rotation.y = now * 0.0018;
         peakBeacon.position.y =
-          maxBarHeight + 0.85 + Math.sin(now * 0.003) * 0.18;
+          peakBeaconBaseY + Math.sin(now * 0.003) * 0.18;
       }
 
       if (hoverRing.visible) {
@@ -770,7 +969,7 @@ export default function WeeklyEvolutionChart({
         container.removeChild(canvasEl);
       }
     };
-  }, [data, semaineMax]);
+  }, [data, semaineMax, type]);
 
   const activityLabel =
     type === "SAV" ? "SAV" : type === "RACC" ? "RACC" : "RACC & SAV";
@@ -813,7 +1012,7 @@ export default function WeeklyEvolutionChart({
           <div className={styles.legend}>
             <span className={styles.legendItem}>
               <span className={styles.swatchCrimson} />
-              VOLUME TOTAL
+              VOLUME TOTAL (AXE GAUCHE)
             </span>
             <span className={styles.legendItem}>
               <span className={styles.swatchEmerald} />
@@ -827,12 +1026,12 @@ export default function WeeklyEvolutionChart({
             )}
             <span className={styles.legendItem}>
               <span className={styles.swatchLine} />
-              TUBE 3D % {activityLabel}
+              % {activityLabel} (AXE DROIT)
             </span>
           </div>
         </div>
 
-        {/* Contrôles Caméra 3D */}
+        {/* Contrôles Caméra 3D + Capture HD */}
         <div className={styles.controlsRight}>
           <div className={styles.camGroup}>
             <button
@@ -877,12 +1076,38 @@ export default function WeeklyEvolutionChart({
             </button>
           </div>
 
+          {/* Bouton Capture HD Détaillée */}
+          <button
+            type="button"
+            className={styles.captureBtn}
+            onClick={() => void handleExportSnapshot()}
+            disabled={data.length === 0 || isExporting}
+            title="Générer une capture HD 2400×1480 avec tous les chiffres et choisir le dossier de sauvegarde"
+          >
+            <span className={styles.captureIcon}>
+              {isExporting ? (
+                <Loader2 size={14} className={styles.spinIcon} />
+              ) : (
+                <Camera size={14} />
+              )}
+            </span>
+            <span>{isExporting ? "Export HD..." : "Capture HD"}</span>
+          </button>
+
           <div className={styles.regionPill}>
             <Radar size={13} />
             <span>{regionLabel}</span>
           </div>
         </div>
       </div>
+
+      {/* Confirmation d'enregistrement */}
+      {exportBanner && (
+        <div className={styles.exportToast} role="status">
+          <Check size={15} />
+          <span>{exportBanner}</span>
+        </div>
+      )}
 
       {/* Scène WebGL Three.js + Dock Zoom/Orbit Flottant */}
       {data.length === 0 ? (
@@ -897,7 +1122,7 @@ export default function WeeklyEvolutionChart({
         >
           <div ref={mountRef} className={styles.canvasMount} />
 
-          {/* Floating Zoom / Orbit / Fullscreen Control Dock */}
+          {/* Floating Zoom / Orbit / Capture / Fullscreen Dock */}
           <div className={styles.floatingControlDock}>
             <button
               type="button"
@@ -931,7 +1156,7 @@ export default function WeeklyEvolutionChart({
                 isAutoOrbit ? styles.dockToolActive : ""
               }`}
               onClick={handleToggleAutoOrbit}
-              title="Activer / couper l'orbite cinématique automatique"
+              title="Orbite cinématique automatique"
               aria-label="Orbite automatique"
             >
               <Orbit size={16} />
@@ -941,10 +1166,25 @@ export default function WeeklyEvolutionChart({
               type="button"
               className={styles.dockToolBtn}
               onClick={handleResetView}
-              title="Réinitialiser la caméra, le zoom et le cadrage"
+              title="Réinitialiser la caméra et le zoom"
               aria-label="Réinitialiser la vue"
             >
               <RotateCcw size={15} />
+            </button>
+
+            <button
+              type="button"
+              className={styles.dockToolBtn}
+              onClick={() => void handleExportSnapshot()}
+              disabled={isExporting}
+              title="Capture HD détaillée (.png)"
+              aria-label="Capture HD détaillée"
+            >
+              {isExporting ? (
+                <Loader2 size={15} className={styles.spinIcon} />
+              ) : (
+                <Camera size={15} />
+              )}
             </button>
 
             <button
@@ -953,10 +1193,16 @@ export default function WeeklyEvolutionChart({
                 isFullscreen ? styles.dockToolActive : ""
               }`}
               onClick={() => void handleToggleFullscreen()}
-              title={isFullscreen ? "Quitter le plein écran" : "Mode plein écran"}
+              title={
+                isFullscreen ? "Quitter le plein écran" : "Mode plein écran"
+              }
               aria-label="Mode plein écran"
             >
-              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {isFullscreen ? (
+                <Minimize2 size={15} />
+              ) : (
+                <Maximize2 size={15} />
+              )}
             </button>
           </div>
 

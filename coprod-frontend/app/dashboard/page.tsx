@@ -236,9 +236,11 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              {/* Graphique Hebdomadaire 2080 */}
+              {/* Graphique Hebdomadaire 3D + Capture HD */}
               <WeeklyEvolutionChart
                 data={dashboard.weeklyEvolution}
+                kpis={dashboard.kpis}
+                fileName={dashboard.fileName}
                 region={region}
                 type={type}
                 semaineMax={dashboard.kpis.semaineMax}
