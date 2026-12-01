@@ -1,0 +1,259 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertTriangle, FileSpreadsheet, Loader2, Sparkles } from "lucide-react";
+import {
+  deleteImportBatch,
+  getDashboardStats,
+  getImportBatches,
+} from "@/services/api";
+import {
+  DashboardResponseDto,
+  ImportResponseDto,
+  RegionFilter,
+  TypeFilter,
+} from "@/types/coprod";
+import DashboardBackground from "./components/backgrounds/DashboardBackground";
+import Sidebar from "./components/layout/Sidebar";
+import Navbar from "./components/layout/Navbar";
+import ExcelUploadZone from "./components/upload/ExcelUploadZone";
+import RegionTypeSwitcher from "./components/filters/RegionTypeSwitcher";
+import KpiGrid from "./components/cards/KpiGrid";
+import WeeklyEvolutionChart from "./components/charts/WeeklyEvolutionChart";
+import WeeklyStatsTable from "./components/tables/WeeklyStatsTable";
+import styles from "./dashboard.module.css";
+
+const EMPTY_DASHBOARD: DashboardResponseDto = {
+  batchId: null,
+  fileName: null,
+  uploadedAt: null,
+  region: "REUNION",
+  type: "RACC",
+  kpis: {
+    volumeTotal: 0,
+    volumeOk: 0,
+    tauxMoyen: 0,
+    volumeMoyenSemaine: 0,
+    volumeMax: 0,
+    semaineMax: null,
+    maxSemaine: null,
+  },
+  weeklyEvolution: [],
+};
+
+export default function DashboardPage() {
+  const [region, setRegion] = useState<RegionFilter>("REUNION");
+  const [type, setType] = useState<TypeFilter>("RACC");
+
+  const [batches, setBatches] = useState<ImportResponseDto[]>([]);
+  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
+  const [dashboard, setDashboard] =
+    useState<DashboardResponseDto>(EMPTY_DASHBOARD);
+
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showUploadZone, setShowUploadZone] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] =
+    useState<boolean>(false);
+
+  const loadBatches = useCallback(async () => {
+    try {
+      const list = await getImportBatches();
+      setBatches(list);
+      if (list.length === 0) {
+        setShowUploadZone(true);
+        setSelectedBatchId(null);
+      } else {
+        setSelectedBatchId((prev) =>
+          prev && list.some((b) => b.batchId === prev) ? prev : list[0].batchId
+        );
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Impossible de joindre le moteur backend (port 7269).";
+      setError(msg);
+      setShowUploadZone(true);
+    }
+  }, []);
+
+  const loadDashboard = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await getDashboardStats({
+        batchId: selectedBatchId,
+        region,
+        type,
+      });
+      setDashboard(data);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Erreur lors de la synchronisation des indicateurs.";
+      setError(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedBatchId, region, type]);
+
+  useEffect(() => {
+    void loadBatches();
+  }, [loadBatches]);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  const handleUploadSuccess = async (result: ImportResponseDto) => {
+    setSelectedBatchId(result.batchId);
+    const updatedList = await getImportBatches();
+    setBatches(updatedList);
+  };
+
+  const handleSelectPreset = (newRegion: RegionFilter, newType: TypeFilter) => {
+    setRegion(newRegion);
+    setType(newType);
+  };
+
+  const handleRegionChange = (newRegion: RegionFilter) => {
+    setRegion(newRegion);
+    if (newRegion === "MAYOTTE" && type === "SAV") {
+      setType("RACC");
+    }
+  };
+
+  const handleDeleteBatch = async (batchId: number) => {
+    try {
+      await deleteImportBatch(batchId);
+      const updated = batches.filter((b) => b.batchId !== batchId);
+      setBatches(updated);
+      if (selectedBatchId === batchId) {
+        setSelectedBatchId(updated.length > 0 ? updated[0].batchId : null);
+      }
+      if (updated.length === 0) {
+        setShowUploadZone(true);
+        setDashboard(EMPTY_DASHBOARD);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Erreur lors de la suppression.";
+      setError(msg);
+    }
+  };
+
+  return (
+    <div className={styles.shell}>
+      <DashboardBackground />
+
+      <Sidebar
+        region={region}
+        type={type}
+        batches={batches}
+        selectedBatchId={selectedBatchId}
+        isOpenMobile={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        onSelectPreset={handleSelectPreset}
+        onSelectBatch={(id) => setSelectedBatchId(id)}
+        onDeleteBatch={handleDeleteBatch}
+      />
+
+      <div className={styles.mainArea}>
+        <Navbar
+          activeFileName={dashboard.fileName}
+          uploadedAt={dashboard.uploadedAt}
+          isLoading={isLoading}
+          showUploadZone={showUploadZone}
+          onToggleUpload={() => setShowUploadZone((prev) => !prev)}
+          onRefresh={() => void loadDashboard()}
+          onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        />
+
+        <main className={styles.content}>
+          {/* Scanner Excel avec animation d'ouverture fluide */}
+          <AnimatePresence initial={false}>
+            {showUploadZone && (
+              <motion.div
+                key="upload-drawer"
+                initial={{ opacity: 0, height: 0, y: -10 }}
+                animate={{ opacity: 1, height: "auto", y: 0 }}
+                exit={{ opacity: 0, height: 0, y: -10 }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                style={{ overflow: "hidden" }}
+              >
+                <ExcelUploadZone onUploadSuccess={handleUploadSuccess} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Switcher Territoire & Activité */}
+          <RegionTypeSwitcher
+            region={region}
+            type={type}
+            onRegionChange={handleRegionChange}
+            onTypeChange={setType}
+          />
+
+          {/* Erreur réseau / API */}
+          {error && (
+            <div className={styles.errorBanner} role="alert">
+              <AlertTriangle size={18} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* État vide si aucun fichier injecté */}
+          {!isLoading && !dashboard.batchId && !error ? (
+            <div className={styles.emptyHero}>
+              <div className={styles.emptyOrb}>
+                <FileSpreadsheet size={36} />
+              </div>
+              <span className={styles.emptyKicker}>
+                <Sparkles size={13} />
+                SYSTÈME PRÊT POUR INJECTION
+              </span>
+              <h2>Aucune matrice COPROD chargée</h2>
+              <p>
+                Glissez votre export Excel (ex: <code>Suivi CEM.xlsx</code>) dans le
+                scanner ci-dessus pour activer la télémétrie temps réel Réunion &amp;
+                Mayotte.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Grille 5 KPI Cards 3D */}
+              <div className={isLoading ? styles.loadingDimmed : undefined}>
+                <KpiGrid kpis={dashboard.kpis} type={type} />
+              </div>
+
+              {isLoading && (
+                <div className={styles.syncIndicator}>
+                  <Loader2 size={14} className={styles.spinner} />
+                  <span>SYNCHRONISATION TELEMETRY...</span>
+                </div>
+              )}
+
+              {/* Graphique Hebdomadaire 2080 */}
+              <WeeklyEvolutionChart
+                data={dashboard.weeklyEvolution}
+                region={region}
+                type={type}
+                semaineMax={dashboard.kpis.semaineMax}
+              />
+
+              {/* Matrice Chiffrée Interactive */}
+              <WeeklyStatsTable
+                data={dashboard.weeklyEvolution}
+                semaineMax={dashboard.kpis.semaineMax}
+                type={type}
+              />
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

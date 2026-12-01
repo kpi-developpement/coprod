@@ -1,0 +1,428 @@
+.card {
+  position: relative;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 18px 44px rgba(15, 23, 42, 0.06),
+    0 0 0 1px rgba(225, 29, 72, 0.12);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: hidden;
+}
+
+.cardFullscreen {
+  border-radius: 0;
+  background: #ffffff;
+  height: 100vh;
+  padding: 24px 28px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.headerLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.iconPod {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px 4px 13px 4px;
+  background: linear-gradient(135deg, var(--crimson-600) 0%, #be123c 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 18px rgba(225, 29, 72, 0.28);
+  flex-shrink: 0;
+}
+
+.kickerRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.kicker {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--crimson-600);
+}
+
+.fpsPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.61rem;
+  font-weight: 800;
+}
+
+.title {
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.swatchCrimson,
+.swatchEmerald,
+.swatchViolet {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.swatchCrimson {
+  background: var(--crimson-600);
+}
+
+.swatchEmerald {
+  background: var(--accent-emerald);
+}
+
+.swatchViolet {
+  background: var(--accent-violet);
+}
+
+.swatchLine {
+  width: 18px;
+  height: 3.5px;
+  border-radius: 99px;
+  background: var(--accent-emerald);
+  box-shadow: 0 0 8px rgba(5, 150, 105, 0.5);
+  display: inline-block;
+}
+
+.controlsRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.camGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(241, 245, 249, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.camBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: none;
+  border-radius: 9px 4px 9px 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  font-weight: 800;
+  transition: all 260ms var(--ease-spring);
+}
+
+.camBtn:hover:not(.camBtnActive) {
+  border-radius: 999px;
+  background: rgba(225, 29, 72, 0.09);
+  color: var(--crimson-600);
+}
+
+.camBtnActive {
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--crimson-600), #be123c);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.28);
+}
+
+.regionPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--crimson-50);
+  border: 1px solid rgba(225, 29, 72, 0.24);
+  color: var(--crimson-700);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+/* Viewport WebGL 3D */
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 460px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 42%, #ffffff 0%, #f8fafc 60%, #fff1f2 100%);
+  border: 1px solid rgba(225, 29, 72, 0.12);
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+}
+
+.viewportFullscreen {
+  flex: 1;
+  height: auto;
+}
+
+.viewport:active {
+  cursor: grabbing;
+}
+
+.canvasMount {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Dock Flottant Zoom / Orbit / Reset / Fullscreen */
+.floatingControlDock {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 14px 32px -8px rgba(15, 23, 42, 0.16),
+    0 0 0 1px rgba(225, 29, 72, 0.15);
+}
+
+.dockToolBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px 4px 12px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 260ms var(--ease-spring);
+}
+
+.dockToolBtn:hover {
+  border-radius: 50%;
+  background: var(--crimson-600);
+  color: #ffffff;
+  transform: scale(1.1);
+  box-shadow: 0 6px 14px rgba(225, 29, 72, 0.3);
+}
+
+.dockToolActive {
+  border-radius: 50%;
+  background: var(--crimson-600);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(225, 29, 72, 0.34);
+}
+
+.zoomReadout {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--crimson-700);
+  padding: 2px 4px;
+  user-select: none;
+}
+
+.dockDivider {
+  width: 18px;
+  height: 1px;
+  background: rgba(225, 29, 72, 0.22);
+  margin: 2px 0;
+}
+
+.orbitHint {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  z-index: 5;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  color: var(--text-muted);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.63rem;
+  font-weight: 700;
+}
+
+.emptyState {
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  border: 1.5px dashed rgba(225, 29, 72, 0.28);
+  background: rgba(255, 241, 242, 0.35);
+  color: var(--text-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+/* Floating HUD Tooltip */
+.hudTooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+  min-width: 215px;
+  padding: 12px 14px;
+  border-radius: 16px 4px 16px 4px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(225, 29, 72, 0.32);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+  transition: opacity 140ms ease;
+  will-change: transform, opacity;
+}
+
+.hudTooltipVisible {
+  opacity: 1;
+}
+
+.tooltipHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.tooltipWeek {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--crimson-700);
+}
+
+.tooltipRate {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.tooltipRows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+.tooltipRow strong {
+  margin-left: auto;
+  font-family: var(--font-mono), monospace;
+  color: var(--text-primary);
+  font-weight: 800;
+}
+
+.dotCrimson,
+.dotEmerald,
+.dotAmber {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dotCrimson {
+  background: var(--crimson-600);
+}
+
+.dotEmerald {
+  background: var(--accent-emerald);
+}
+
+.dotAmber {
+  background: var(--accent-amber);
+}
+
+@media (max-width: 768px) {
+  .viewport {
+    height: 350px;
+  }
+
+  .orbitHint {
+    display: none;
+  }
+}

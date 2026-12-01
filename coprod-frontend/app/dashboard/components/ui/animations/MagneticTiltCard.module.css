@@ -1,0 +1,80 @@
+.tiltContainer {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  --spot-x: 50%;
+  --spot-y: 50%;
+  --spot-color: rgba(225, 29, 72, 0.14);
+}
+
+.spotlightOverlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+  background: radial-gradient(
+    280px circle at var(--spot-x) var(--spot-y),
+    var(--spot-color),
+    transparent 70%
+  );
+  transition: opacity 240ms ease;
+}
+
+.tiltContainer:hover .spotlightOverlay {
+  opacity: 1;
+}
+
+/* Precision HUD 2080 Corner Brackets */
+.corner {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0.35;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.tiltContainer:hover .corner {
+  opacity: 1;
+}
+
+.topLeft {
+  top: 7px;
+  left: 7px;
+  border-top: 2px solid var(--crimson-600);
+  border-left: 2px solid var(--crimson-600);
+  border-top-left-radius: 3px;
+}
+
+.topRight {
+  top: 7px;
+  right: 7px;
+  border-top: 2px solid var(--crimson-600);
+  border-right: 2px solid var(--crimson-600);
+  border-top-right-radius: 3px;
+}
+
+.bottomLeft {
+  bottom: 7px;
+  left: 7px;
+  border-bottom: 2px solid var(--crimson-600);
+  border-left: 2px solid var(--crimson-600);
+  border-bottom-left-radius: 3px;
+}
+
+.bottomRight {
+  bottom: 7px;
+  right: 7px;
+  border-bottom: 2px solid var(--crimson-600);
+  border-right: 2px solid var(--crimson-600);
+  border-bottom-right-radius: 3px;
+}
+
+.inner {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+}

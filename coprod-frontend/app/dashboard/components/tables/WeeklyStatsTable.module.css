@@ -1,0 +1,283 @@
+.card {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(225, 29, 72, 0.14);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.titleBlock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.iconBox {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--crimson-50);
+  border: 1px solid rgba(225, 29, 72, 0.24);
+  color: var(--crimson-600);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kicker {
+  display: block;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--crimson-600);
+}
+
+.title {
+  font-family: var(--font-display), sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  height: 34px;
+  width: 170px;
+  padding: 0 12px 0 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  outline: none;
+  transition: all var(--transition-fast);
+}
+
+.searchInput:focus {
+  border-color: var(--crimson-600);
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12);
+}
+
+.countBadge {
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  background: var(--crimson-50);
+  border: 1px solid rgba(225, 29, 72, 0.2);
+  color: var(--crimson-700);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+  max-height: 450px;
+  overflow-y: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgba(248, 250, 252, 0.96);
+  backdrop-filter: blur(8px);
+  color: var(--text-secondary);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 13px 18px;
+  text-align: left;
+  border-bottom: 1px solid rgba(225, 29, 72, 0.16);
+}
+
+.sortBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  transition: color var(--transition-fast);
+}
+
+.sortBtn:hover {
+  color: var(--crimson-600);
+}
+
+.sortRight {
+  margin-left: auto;
+}
+
+.sortCenter {
+  margin: 0 auto;
+}
+
+.table tbody td {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
+  transition: background var(--transition-fast);
+}
+
+.table tbody tr:hover td {
+  background: rgba(225, 29, 72, 0.035);
+}
+
+.peakRow td {
+  background: rgba(124, 58, 237, 0.05);
+}
+
+.peakRow:hover td {
+  background: rgba(124, 58, 237, 0.09) !important;
+}
+
+.weekCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weekLabel {
+  font-family: var(--font-mono), monospace;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.peakTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent-violet-bg);
+  border: 1px solid rgba(124, 58, 237, 0.25);
+  color: var(--accent-violet);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+}
+
+.numCol {
+  text-align: right !important;
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.boldCell {
+  font-weight: 800;
+  color: var(--crimson-700);
+}
+
+.okCell {
+  font-weight: 700;
+  color: var(--accent-emerald);
+}
+
+.failCell {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.rateCol {
+  text-align: center !important;
+}
+
+.rateBadge {
+  display: inline-block;
+  min-width: 70px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.badgeHigh {
+  background: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+}
+
+.badgeMedium {
+  background: var(--accent-amber-bg);
+  color: var(--accent-amber);
+}
+
+.badgeLow {
+  background: var(--crimson-50);
+  color: var(--crimson-700);
+  border: 1px solid rgba(225, 29, 72, 0.22);
+}
+
+.progressCell {
+  width: 190px;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, var(--crimson-600) 0%, var(--accent-emerald) 100%);
+  box-shadow: 0 0 10px rgba(225, 29, 72, 0.35);
+  transition: width 450ms var(--ease-spring);
+}

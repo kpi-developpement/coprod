@@ -1,0 +1,237 @@
+.card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px 6px 20px 6px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 26px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 #ffffff;
+  cursor: default;
+  transition:
+    border-radius 380ms var(--ease-spring),
+    transform 340ms var(--ease-spring),
+    box-shadow 320ms ease,
+    border-color 260ms ease;
+}
+
+/* Accent Palette Variables par Carte */
+.accent_crimson {
+  --card-color: #e11d48;
+  --card-deep: #9f1239;
+  --card-soft: #fff1f2;
+  --card-shadow: rgba(225, 29, 72, 0.34);
+}
+
+.accent_emerald {
+  --card-color: #059669;
+  --card-deep: #065f46;
+  --card-soft: #ecfdf5;
+  --card-shadow: rgba(5, 150, 105, 0.32);
+}
+
+.accent_amber {
+  --card-color: #ea580c;
+  --card-deep: #9a3412;
+  --card-soft: #fff7ed;
+  --card-shadow: rgba(234, 88, 12, 0.32);
+}
+
+.accent_cobalt {
+  --card-color: #2563eb;
+  --card-deep: #1e40af;
+  --card-soft: #eff6ff;
+  --card-shadow: rgba(37, 99, 235, 0.32);
+}
+
+.accent_violet {
+  --card-color: #7c3aed;
+  --card-deep: #5b21b6;
+  --card-soft: #f5f3ff;
+  --card-shadow: rgba(124, 58, 237, 0.34);
+}
+
+/* Dramatic Shape Morphing on Hover */
+.card:hover {
+  border-radius: 36px 26px 36px 26px;
+  transform: translateY(-7px) scale(1.02);
+  border-color: var(--card-color);
+  box-shadow: 0 22px 42px var(--card-shadow);
+}
+
+/* Liquid Flood qui remplit la carte depuis le pod icône */
+.liquidFlood {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(135deg, var(--card-color) 0%, var(--card-deep) 100%);
+  clip-path: circle(0% at 86% 22%);
+  transition: clip-path 480ms var(--ease-spring);
+  pointer-events: none;
+}
+
+.card:hover .liquidFlood {
+  clip-path: circle(155% at 86% 22%);
+}
+
+/* Spine Vertical Gauche */
+.accentSpine {
+  position: absolute;
+  left: 0;
+  top: 18px;
+  bottom: 18px;
+  width: 3.5px;
+  border-radius: 0 99px 99px 0;
+  background: var(--card-color);
+  z-index: 2;
+  transition: opacity 240ms ease, transform 280ms var(--ease-spring);
+}
+
+.card:hover .accentSpine {
+  opacity: 0;
+  transform: scaleY(0.2);
+}
+
+.inner {
+  position: relative;
+  z-index: 2;
+  padding: 18px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  height: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.codeBadge {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--card-soft);
+  color: var(--card-color);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  transition: all 280ms var(--ease-spring);
+}
+
+.card:hover .codeBadge {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Icon Pod Morphing: Beveled Square -> Rotating Circle */
+.iconPod {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px 4px 13px 4px;
+  background: linear-gradient(135deg, var(--card-color) 0%, var(--card-deep) 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 18px var(--card-shadow);
+  flex-shrink: 0;
+  transition:
+    border-radius 360ms var(--ease-spring),
+    transform 360ms var(--ease-spring),
+    background 260ms ease,
+    color 260ms ease;
+}
+
+.card:hover .iconPod {
+  border-radius: 50%;
+  transform: rotate(14deg) scale(1.12);
+  background: #ffffff;
+  color: var(--card-color);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+
+.metricBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  transition: color 240ms ease;
+}
+
+.card:hover .label {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.value {
+  font-family: var(--font-display), sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  transition: color 240ms ease, transform 300ms var(--ease-spring);
+}
+
+.card:hover .value {
+  color: #ffffff;
+  transform: translateX(3px);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  transition: border-color 240ms ease;
+}
+
+.card:hover .footer {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.pulseDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--card-color);
+  flex-shrink: 0;
+  transition: background 240ms ease, transform 240ms ease;
+}
+
+.card:hover .pulseDot {
+  background: #ffffff;
+  transform: scale(1.25);
+}
+
+.subtitle {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 240ms ease;
+}
+
+.card:hover .subtitle {
+  color: rgba(255, 255, 255, 0.9);
+}
