@@ -4,9 +4,16 @@
   gap: 16px;
 }
 
+/* 3 + 2 sans trou : grille 6 colonnes, 3 cartes x2 puis 2 cartes x3 */
 @media (max-width: 1460px) {
   .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .grid > :nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+  .grid > :nth-child(n + 4) {
+    grid-column: span 3;
   }
 }
 
@@ -14,10 +21,19 @@
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .grid > :nth-child(n) {
+    grid-column: auto;
+  }
+  .grid > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 560px) {
   .grid {
     grid-template-columns: 1fr;
+  }
+  .grid > :last-child {
+    grid-column: auto;
   }
 }

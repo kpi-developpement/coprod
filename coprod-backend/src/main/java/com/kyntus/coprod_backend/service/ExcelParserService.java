@@ -41,8 +41,8 @@ public class ExcelParserService {
     private static final String INSERT_SQL = """
         INSERT INTO interventions (
             batch_id, region, type, statut, semaine,
-            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, non_clos_pda
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, echec_niveau_2, non_clos_pda
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final DateTimeFormatter[] DATE_FORMATTERS = new DateTimeFormatter[]{
@@ -104,6 +104,7 @@ public class ExcelParserService {
                 Integer idxSociete = colIndexMap.get("SOCIETE");
                 Integer idxMotifEchec = colIndexMap.get("MOTIF ECHEC");
                 Integer idxEchecNiv1 = colIndexMap.get("ECHEC NIVEAU 1");
+                Integer idxEchecNiv2 = colIndexMap.get("ECHEC NIVEAU 2");
                 Integer idxNonClosPda = colIndexMap.get("NON CLOS PDA");
 
                 // 3. Streamer toutes les lignes et insérer par paquets de 2000
@@ -128,6 +129,7 @@ public class ExcelParserService {
                     String societe = idxSociete != null ? truncate(normalizeUpper(getStringCell(row, idxSociete)), 100) : null;
                     String motifEchec = idxMotifEchec != null ? truncate(normalizeUpper(getStringCell(row, idxMotifEchec)), 100) : null;
                     String echecNiv1 = idxEchecNiv1 != null ? truncate(getStringCell(row, idxEchecNiv1), 150) : null;
+                    String echecNiv2 = idxEchecNiv2 != null ? truncate(getStringCell(row, idxEchecNiv2), 255) : null;
                     String nonClosPda = idxNonClosPda != null ? truncate(normalizeUpper(getStringCell(row, idxNonClosPda)), 20) : null;
 
                     batchArgs.add(new Object[]{
@@ -141,6 +143,7 @@ public class ExcelParserService {
                             societe,
                             motifEchec,
                             echecNiv1,
+                            echecNiv2,
                             nonClosPda
                     });
 
@@ -208,7 +211,7 @@ public class ExcelParserService {
     private void flushBatch(List<Object[]> batchArgs) {
         int[] argTypes = new int[]{
                 Types.BIGINT, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.INTEGER,
-                Types.VARCHAR, Types.DATE, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR
+                Types.VARCHAR, Types.DATE, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR
         };
         jdbcTemplate.batchUpdate(INSERT_SQL, batchArgs, argTypes);
     }

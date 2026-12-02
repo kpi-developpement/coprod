@@ -6,10 +6,12 @@ import { AlertTriangle, FileSpreadsheet, Loader2, Sparkles } from "lucide-react"
 import {
   deleteImportBatch,
   getDashboardStats,
+  getFailureAnalysis,
   getImportBatches,
 } from "@/services/api";
 import {
   DashboardResponseDto,
+  FailureAnalysisDto,
   ImportResponseDto,
   RegionFilter,
   TypeFilter,
@@ -22,6 +24,7 @@ import RegionTypeSwitcher from "./components/filters/RegionTypeSwitcher";
 import KpiGrid from "./components/cards/KpiGrid";
 import WeeklyEvolutionChart from "./components/charts/WeeklyEvolutionChart";
 import WeeklyStatsTable from "./components/tables/WeeklyStatsTable";
+import FailureAnalysisSection from "./components/failures/FailureAnalysisSection";
 import styles from "./dashboard.module.css";
 
 const EMPTY_DASHBOARD: DashboardResponseDto = {
@@ -42,6 +45,22 @@ const EMPTY_DASHBOARD: DashboardResponseDto = {
   weeklyEvolution: [],
 };
 
+const EMPTY_FAILURES: FailureAnalysisDto = {
+  batchId: null,
+  fileName: null,
+  uploadedAt: null,
+  region: "REUNION",
+  type: "RACC",
+  semaines: [],
+  weekly: [],
+  totalInterventions: 0,
+  totalEchecs: 0,
+  tauxGlobal: 0,
+  deltaPoints: null,
+  porteurs: [],
+  topCodes: [],
+};
+
 export default function DashboardPage() {
   const [region, setRegion] = useState<RegionFilter>("REUNION");
   const [type, setType] = useState<TypeFilter>("RACC");
@@ -50,6 +69,10 @@ export default function DashboardPage() {
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
   const [dashboard, setDashboard] =
     useState<DashboardResponseDto>(EMPTY_DASHBOARD);
+
+  const [failures, setFailures] = useState<FailureAnalysisDto>(EMPTY_FAILURES);
+  const [failureWeeks, setFailureWeeks] = useState<number>(2);
+  const [isFailuresLoading, setIsFailuresLoading] = useState<boolean>(true);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +123,31 @@ export default function DashboardPage() {
     }
   }, [selectedBatchId, region, type]);
 
+  const loadFailures = useCallback(async () => {
+    setIsFailuresLoading(true);
+    try {
+      const data = await getFailureAnalysis({
+        batchId: selectedBatchId,
+        region,
+        type,
+        weeks: failureWeeks,
+      });
+      setFailures(data);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Erreur lors du calcul de l'analyse des échecs.";
+      setError(msg);
+    } finally {
+      setIsFailuresLoading(false);
+    }
+  }, [selectedBatchId, region, type, failureWeeks]);
+
+  useEffect(() => {
+    void loadFailures();
+  }, [loadFailures]);
+
   useEffect(() => {
     void loadBatches();
   }, [loadBatches]);
@@ -137,6 +185,7 @@ export default function DashboardPage() {
       if (updated.length === 0) {
         setShowUploadZone(true);
         setDashboard(EMPTY_DASHBOARD);
+        setFailures(EMPTY_FAILURES);
       }
     } catch (err) {
       const msg =
@@ -168,7 +217,10 @@ export default function DashboardPage() {
           isLoading={isLoading}
           showUploadZone={showUploadZone}
           onToggleUpload={() => setShowUploadZone((prev) => !prev)}
-          onRefresh={() => void loadDashboard()}
+          onRefresh={() => {
+            void loadDashboard();
+            void loadFailures();
+          }}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         />
 
@@ -235,6 +287,15 @@ export default function DashboardPage() {
                   <span>SYNCHRONISATION TELEMETRY...</span>
                 </div>
               )}
+
+              {/* Analyse des échecs : évolution, porteurs, top codes */}
+              <FailureAnalysisSection
+                data={failures}
+                type={type}
+                weeks={failureWeeks}
+                onWeeksChange={setFailureWeeks}
+                isLoading={isFailuresLoading}
+              />
 
               {/* Graphique Hebdomadaire 3D + Capture HD */}
               <WeeklyEvolutionChart

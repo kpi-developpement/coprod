@@ -57,6 +57,60 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
             @Param("type") String type
     );
 
+    interface WeeklyFailureProjection {
+        Integer getSemaine();
+        Long getInterventions();
+        Long getEchecs();
+    }
+
+    interface FailureCodeProjection {
+        Integer getSemaine();
+        String getMotifEchec();
+        String getEchecNiveau1();
+        String getEchecNiveau2();
+        Long getTotal();
+    }
+
+    @Query("""
+        SELECT i.semaine AS semaine,
+               COUNT(i.id) AS interventions,
+               COALESCE(SUM(CASE WHEN i.statut = 'ECHEC TERMINE' THEN 1L ELSE 0L END), 0L) AS echecs
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.semaine IS NOT NULL
+        GROUP BY i.semaine
+        ORDER BY i.semaine ASC
+    """)
+    List<WeeklyFailureProjection> getWeeklyFailures(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type
+    );
+
+    @Query("""
+        SELECT i.semaine AS semaine,
+               i.motifEchec AS motifEchec,
+               i.echecNiveau1 AS echecNiveau1,
+               i.echecNiveau2 AS echecNiveau2,
+               COUNT(i.id) AS total
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.statut = 'ECHEC TERMINE'
+          AND i.semaine BETWEEN :fromSemaine AND :toSemaine
+        GROUP BY i.semaine, i.motifEchec, i.echecNiveau1, i.echecNiveau2
+    """)
+    List<FailureCodeProjection> getFailureCodes(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type,
+            @Param("fromSemaine") Integer fromSemaine,
+            @Param("toSemaine") Integer toSemaine
+    );
+
     @Modifying
     @Query("DELETE FROM Intervention i WHERE i.batch.id = :batchId")
     void deleteByBatchId(@Param("batchId") Long batchId);

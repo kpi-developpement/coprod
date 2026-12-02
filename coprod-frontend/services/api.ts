@@ -1,6 +1,7 @@
 import {
   ApiErrorResponse,
   DashboardResponseDto,
+  FailureAnalysisDto,
   ImportResponseDto,
   RegionFilter,
   TypeFilter,
@@ -76,4 +77,31 @@ export async function getDashboardStats(params: {
   });
 
   return parseResponse<DashboardResponseDto>(response);
+}
+export async function getFailureAnalysis(params: {
+  batchId?: number | null;
+  region: RegionFilter;
+  type?: TypeFilter;
+  weeks?: number;
+}): Promise<FailureAnalysisDto> {
+  const query = new URLSearchParams();
+
+  if (params.batchId) {
+    query.set("batchId", String(params.batchId));
+  }
+  query.set("region", params.region);
+
+  if (params.type && params.type !== "ALL") {
+    query.set("type", params.type);
+  }
+  if (params.weeks) {
+    query.set("weeks", String(params.weeks));
+  }
+
+  const response = await fetch(`${API_BASE_URL}/dashboard/echecs?${query.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  return parseResponse<FailureAnalysisDto>(response);
 }

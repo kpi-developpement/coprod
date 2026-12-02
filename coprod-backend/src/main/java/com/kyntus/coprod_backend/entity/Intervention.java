@@ -57,6 +57,9 @@ public class Intervention {
     @Column(name = "echec_niveau_1", length = 150)
     private String echecNiveau1;
 
+    @Column(name = "echec_niveau_2", length = 255)
+    private String echecNiveau2;
+
     @Column(name = "non_clos_pda", length = 20)
     private String nonClosPda;
 }

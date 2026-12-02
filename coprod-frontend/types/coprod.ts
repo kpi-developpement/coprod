@@ -44,3 +44,48 @@ export interface ApiErrorResponse {
   error?: string;
   message?: string;
 }
+/* ===== Analyse des échecs (cahier ATS / SFR) ===== */
+
+export interface WeeklyFailureDto {
+  semaine: number;
+  label: string;
+  interventions: number;
+  echecs: number;
+  tauxEchec: number;
+}
+
+export interface PorteurStatDto {
+  porteur: string;
+  label: string;
+  codes: string[];
+  total: number;
+  part: number;
+}
+
+export interface FailureCodeStatDto {
+  code: string;
+  label: string;
+  libelle: string | null;
+  porteur: string | null;
+  parSemaine: number[];
+  total: number;
+  part: number;
+  autres: boolean;
+  codesInclus: string[];
+}
+
+export interface FailureAnalysisDto {
+  batchId: number | null;
+  fileName: string | null;
+  uploadedAt: string | null;
+  region: string;
+  type: string;
+  semaines: number[];
+  weekly: WeeklyFailureDto[];
+  totalInterventions: number;
+  totalEchecs: number;
+  tauxGlobal: number;
+  deltaPoints: number | null;
+  porteurs: PorteurStatDto[];
+  topCodes: FailureCodeStatDto[];
+}
