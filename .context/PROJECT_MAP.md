@@ -1,17 +1,17 @@
 # Project: coprod
-_llm_extractor v3.0 · 2026-12-02 12:05 · 37 files · ~9,873 tokens_
+_llm_extractor v3.0 · 2026-12-02 11:21 · 43 files · ~12,344 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Spring Boot 4.2.0, JPA/Hibernate, Lombok, PostgreSQL, Next.js 16, React 19, Three.js, TypeScript, Framer Motion
-**Files:** java 16, tsx 16, css 13, ts 4, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
+**Files:** java 23, tsx 17, css 14, ts 5, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
 **Manifests:**
 - `coprod-backend/build.gradle` — deps: spring-boot-starter-data-jpa, spring-boot-starter-validation, fastexcel-reader, spring-boot-starter-webmvc, lombok, postgresql, lombok
 - `coprod-frontend/package.json` — scripts: dev=`next dev -p 1882` | build=`next build` | start=`next start -p 1882` | lint=`next lint` · deps: @types/three@0.187.0, framer-motion@14.14.0, lucide-react@1.85.0, next@16.4.6, react@19.3.0, react-dom@19.3.0, recharts@3.11.3, three@0.187.0 · devDeps: @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, typescript
 
 ### API endpoints
-- **DashboardController**: GET /api/dashboard (getDashboard)
+- **DashboardController**: GET /api/dashboard (getDashboard) · GET /api/dashboard/echecs (getFailureAnalysis)
 - **ImportController**: POST /api/imports/upload (uploadExcel) · GET /api/imports (listImports) · DELETE /api/imports/{batchId} (deleteImport)
 
 ### Front routes
@@ -35,10 +35,16 @@ coprod/
           controller/
             DashboardController.java
             ImportController.java [sig]
+          domain/
+            FailurePorteur.java [sig]
           dto/
             DashboardResponseDto.java
+            FailureAnalysisDto.java
+            FailureCodeStatDto.java
             ImportResponseDto.java
             KpiSummaryDto.java
+            PorteurStatDto.java
+            WeeklyFailureDto.java
             WeeklyStatDto.java
           entity/
             ImportBatch.java
@@ -51,10 +57,11 @@ coprod/
           service/
             DashboardService.java [sig]
             ExcelParserService.java [sig]
+            FailureAnalysisService.java [sig]
           CoprodBackendApplication.java
         resources/
           application.properties
-      test/java/com/kyntus/coprod_backend/ (1 files omitted)
+      test/java/com/kyntus/coprod_backend/ (2 files omitted)
     Dockerfile [omitted]
     build.gradle [omitted]
     pom.xml [omitted]
@@ -71,10 +78,11 @@ coprod/
             KpiGrid.tsx [sig]
             KpiCard.module.css [omitted]
             KpiGrid.module.css [omitted]
-          charts/
-            exportChartSnapshot.ts [sig]
-            WeeklyEvolutionChart.module.css [omitted]
-            WeeklyEvolutionChart.tsx [omitted]
+          charts/ (3 files omitted)
+          failures/
+            failureTheme.ts [sig]
+            FailureAnalysis.module.css [omitted]
+            FailureAnalysisSection.tsx [omitted]
           filters/
             RegionTypeSwitcher.tsx [sig]
             RegionTypeSwitcher.module.css [omitted]
@@ -208,6 +216,7 @@ public class CorsConfig {
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final FailureAnalysisService failureAnalysisService;
 
     @GetMapping
     public ResponseEntity<DashboardResponseDto> getDashboard(
@@ -216,6 +225,16 @@ public class DashboardController {
             @RequestParam(required = false) String type
     ) {
         return ResponseEntity.ok(dashboardService.getDashboardStats(batchId, region, type));
+    }
+
+    @GetMapping("/echecs")
+    public ResponseEntity<FailureAnalysisDto> getFailureAnalysis(
+            @RequestParam(required = false) Long batchId,
+            @RequestParam(required = false) String region,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Integer weeks
+    ) {
+        return ResponseEntity.ok(failureAnalysisService.analyse(batchId, region, type, weeks));
     }
 }
 ```
@@ -240,6 +259,56 @@ public class ImportController {
 }
 ```
 
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/domain/FailurePorteur.java · signatures only
+```java
+public enum FailurePorteur {
+    ANC("ANC", List.of("A5", "S1", "S3", "R0", "R2")),
+    ANC_RESEAUX("ANC – Réseaux", List.of("O6", "E1")),
+    ATS("ATS", List.of("R4", "R1", "R2")),
+    SOL_TECH("SOL TECH", List.of("S7", "O8", "O9")),
+    CDD("CDD", List.of("T7", "T9")),
+    GUF("GUF", List.of("R3")),
+    NON_CLASSE("Non classé", List.of());
+
+    public static final String R2_ANC = "R2_ANC";
+    public static final String R2_ATS = "R2_ATS";
+    public static final String UNKNOWN_CODE = "N/C";
+
+    private static final Pattern CODE_PATTERN = Pattern.compile("^([A-Z]\\d{1,2})\\b");
+
+    private static final Map<String, FailurePorteur> BY_CODE = Map.ofEntries(
+            Map.entry("A5", ANC), Map.entry("S1", ANC), Map.entry("S3", ANC), Map.entry("R0", ANC),
+            Map.entry(R2_ANC, ANC),
+            Map.entry("O6", ANC_RESEAUX), Map.entry("E1", ANC_RESEAUX),
+            Map.entry("R4", ATS), Map.entry("R1", ATS), Map.entry(R2_ATS, ATS),
+            Map.entry("S7", SOL_TECH), Map.entry("O8", SOL_TECH), Map.entry("O9", SOL_TECH),
+            Map.entry("T7", CDD), Map.entry("T9", CDD),
+            Map.entry("R3", GUF)
+    );
+
+    private final String label;
+    private final List<String> codes;
+
+    FailurePorteur(String label, List<String> codes) { … }
+
+    public String getLabel() { … }
+
+    public List<String> getCodes() { … }
+
+    public static String resolveCodeKey(String motifEchec, String echecNiveau1, String echecNiveau2) { … }
+
+    public static FailurePorteur fromCodeKey(String codeKey) { … }
+
+    public static String displayLabel(String codeKey) { … }
+
+    private static String extractCode(String raw) { … }
+
+    private static boolean isRefusRdv(String raw) { … }
+
+    private static String normalize(String raw) { … }
+}
+```
+
 ### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/DashboardResponseDto.java
 ```java
 @Data
@@ -254,6 +323,48 @@ public class DashboardResponseDto {
     private String type;
     private KpiSummaryDto kpis;
     private List<WeeklyStatDto> weeklyEvolution;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/FailureAnalysisDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class FailureAnalysisDto {
+    private Long batchId;
+    private String fileName;
+    private LocalDateTime uploadedAt;
+    private String region;
+    private String type;
+    private List<Integer> semaines;
+    private List<WeeklyFailureDto> weekly;
+    private long totalInterventions;
+    private long totalEchecs;
+    private double tauxGlobal;
+    private Double deltaPoints;
+    private List<PorteurStatDto> porteurs;
+    private List<FailureCodeStatDto> topCodes;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/FailureCodeStatDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class FailureCodeStatDto {
+    private String code;
+    private String label;
+    private String libelle;
+    private String porteur;
+    private List<Long> parSemaine;
+    private long total;
+    private double part;
+    private boolean autres;
+    private List<String> codesInclus;
 }
 ```
 
@@ -287,6 +398,36 @@ public class KpiSummaryDto {
     private long volumeMax;
     private Integer semaineMax;
     private Integer maxSemaine;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/PorteurStatDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class PorteurStatDto {
+    private String porteur;
+    private String label;
+    private List<String> codes;
+    private long total;
+    private double part;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/WeeklyFailureDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class WeeklyFailureDto {
+    private Integer semaine;
+    private String label;
+    private long interventions;
+    private long echecs;
+    private double tauxEchec;
 }
 ```
 
@@ -394,6 +535,9 @@ public class Intervention {
     @Column(name = "echec_niveau_1", length = 150)
     private String echecNiveau1;
 
+    @Column(name = "echec_niveau_2", length = 255)
+    private String echecNiveau2;
+
     @Column(name = "non_clos_pda", length = 20)
     private String nonClosPda;
 }
@@ -478,6 +622,60 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
             @Param("type") String type
     );
 
+    interface WeeklyFailureProjection {
+        Integer getSemaine();
+        Long getInterventions();
+        Long getEchecs();
+    }
+
+    interface FailureCodeProjection {
+        Integer getSemaine();
+        String getMotifEchec();
+        String getEchecNiveau1();
+        String getEchecNiveau2();
+        Long getTotal();
+    }
+
+    @Query("""
+        SELECT i.semaine AS semaine,
+               COUNT(i.id) AS interventions,
+               COALESCE(SUM(CASE WHEN i.statut = 'ECHEC TERMINE' THEN 1L ELSE 0L END), 0L) AS echecs
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.semaine IS NOT NULL
+        GROUP BY i.semaine
+        ORDER BY i.semaine ASC
+    """)
+    List<WeeklyFailureProjection> getWeeklyFailures(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type
+    );
+
+    @Query("""
+        SELECT i.semaine AS semaine,
+               i.motifEchec AS motifEchec,
+               i.echecNiveau1 AS echecNiveau1,
+               i.echecNiveau2 AS echecNiveau2,
+               COUNT(i.id) AS total
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.statut = 'ECHEC TERMINE'
+          AND i.semaine BETWEEN :fromSemaine AND :toSemaine
+        GROUP BY i.semaine, i.motifEchec, i.echecNiveau1, i.echecNiveau2
+    """)
+    List<FailureCodeProjection> getFailureCodes(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type,
+            @Param("fromSemaine") Integer fromSemaine,
+            @Param("toSemaine") Integer toSemaine
+    );
+
     @Modifying
     @Query("DELETE FROM Intervention i WHERE i.batch.id = :batchId")
     void deleteByBatchId(@Param("batchId") Long batchId);
@@ -522,8 +720,8 @@ public class ExcelParserService {
     private static final String INSERT_SQL = """
         INSERT INTO interventions (
             batch_id, region, type, statut, semaine,
-            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, non_clos_pda
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, echec_niveau_2, non_clos_pda
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final DateTimeFormatter[] DATE_FORMATTERS = new DateTimeFormatter[]{
@@ -559,6 +757,44 @@ public class ExcelParserService {
     private String normalizeUpper(String input) { … }
 
     private String truncate(String val, int maxLen) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/service/FailureAnalysisService.java · signatures only
+```java
+@Service
+@RequiredArgsConstructor
+public class FailureAnalysisService {
+
+    public static final int DEFAULT_WEEKS = 2;
+    private static final int MAX_WEEKS = 12;
+    private static final int TOP_CODES = 9;
+
+    private final ImportBatchRepository importBatchRepository;
+    private final InterventionRepository interventionRepository;
+
+    @Transactional(readOnly = true)
+    public FailureAnalysisDto analyse(Long batchId, String region, String type, Integer weeks) { … }
+
+    private ImportBatch resolveBatch(Long batchId) { … }
+
+    private FailureAnalysisDto empty(String region, String type) { … }
+
+    private static String cleanLibelle(String raw) { … }
+
+    private static String mostFrequent(Map<String, Long> counts) { … }
+
+    private static String normalizeFilter(String value) { … }
+
+    private static List<Long> toList(long[] values) { … }
+
+    private static long sum(long[] values) { … }
+
+    private static long nz(Long value) { … }
+
+    private static double pct(long part, long total) { … }
+
+    private static double round1(double value) { … }
 }
 ```
 
@@ -800,88 +1036,65 @@ const DEFAULT_KPIS: KpiSummaryDto = {
 export default function KpiGrid({ kpis, type }: KpiGridProps) { … }
 ```
 
-### coprod-frontend/app/dashboard/components/charts/exportChartSnapshot.ts · signatures only
+### coprod-frontend/app/dashboard/components/failures/failureTheme.ts · signatures only
 ```ts
-import {
-  KpiSummaryDto,
-  RegionFilter,
-  TypeFilter,
-  WeeklyStatDto,
-} from "@/types/coprod";
+import { FailureAnalysisDto, TypeFilter } from "@/types/coprod";
 
-export interface ExportChartOptions {
-  data: WeeklyStatDto[];
-  kpis: KpiSummaryDto;
-  region: RegionFilter;
-  type: TypeFilter;
-  fileName: string | null;
+export const PORTEUR_COLORS: Record<string, string> = {
+  ANC: "#e11d48",
+  ATS: "#65a30d",
+  SOL_TECH: "#ea580c",
+  CDD: "#b07b4f",
+  ANC_RESEAUX: "#9f1239",
+  GUF: "#7c3aed",
+  NON_CLASSE: "#94a3b8",
+};
+
+export const porteurColor = (key: string | null | undefined) =>
+  ( … ) || PORTEUR_COLORS.NON_CLASSE;
+
+export const PORTEUR_KEY_BY_LABEL: Record<string, string> = {
+  ANC: "ANC",
+  ATS: "ATS",
+  "SOL TECH": "SOL_TECH",
+  CDD: "CDD",
+  "ANC – Réseaux": "ANC_RESEAUX",
+  GUF: "GUF",
+  "Non classé": "NON_CLASSE",
+};
+
+export type HeatLevel = "low" | "mid" | "high" | "max";
+
+export const HEAT_LEGEND: { level: HeatLevel; label: string }[] = [
+  { level: "low", label: "Faible" },
+  { level: "mid", label: "Moyen" },
+  { level: "high", label: "Élevé" },
+  { level: "max", label: "Très élevé" },
+];
+
+export function heatLevel(value: number, max: number): HeatLevel { … }
+
+export const fmtPct = (value: number) =>
+  `${value.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+
+export const fmtInt = (value: number) => value.toLocaleString("fr-FR");
+
+export const activityLabel = (type: TypeFilter) =>
+  type === "RACC" ? "Raccordement" : type === "SAV" ? "SAV" : "Toutes activités";
+
+export const weekRange = (semaines: number[]) =>
+  semaines.length === 0
+    ? "—"
+    : semaines.length === 1
+    ? `S${semaines[0]}`
+    : `S${semaines[0]} à S${semaines[semaines.length - 1]}`;
+
+export interface Insight {
+  highlight: string;
+  text: string;
 }
 
-export type ExportResultStatus = "saved" | "downloaded" | "cancelled";
-
-interface SaveFilePickerHandle {
-  createWritable: () => Promise<{
-    write: (data: Blob) => Promise<void>;
-    close: () => Promise<void>;
-  }>;
-}
-
-interface WindowWithSavePicker {
-  showSaveFilePicker?: (options?: {
-    suggestedName?: string;
-    types?: Array<{
-      description: string;
-      accept: Record<string, string[]>;
-    }>;
-  }) => Promise<SaveFilePickerHandle>;
-}
-
-export function computeNiceVolumeMax(
-  rawMax: number,
-  headroomFactor = 1.15
-): number { … }
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) { … }
-
-function drawTopRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) { … }
-
-type KpiIconType = "sigma" | "check" | "percent" | "trend" | "star";
-
-function drawKpiVectorIcon(
-  ctx: CanvasRenderingContext2D,
-  type: KpiIconType,
-  cx: number,
-  cy: number
-) { … }
-
-function formatNum(n: number): string { … }
-
-function formatPct(n: number): string { … }
-
-function traceExactSpline(
-  ctx: CanvasRenderingContext2D,
-  pts: Array<{ x: number; y: number }>,
-  minY: number,
-  maxY: number
-) { … }
-
-export async function exportDetailedChartImage(
-  options: ExportChartOptions
-): Promise<ExportResultStatus> { … }
+export function buildInsights(data: FailureAnalysisDto): Insight[] { … }
 ```
 
 ### coprod-frontend/app/dashboard/components/filters/RegionTypeSwitcher.tsx · signatures only
@@ -1208,6 +1421,7 @@ export default function ExcelUploadZone({
 import {
   ApiErrorResponse,
   DashboardResponseDto,
+  FailureAnalysisDto,
   ImportResponseDto,
   RegionFilter,
   TypeFilter,
@@ -1235,6 +1449,12 @@ export async function getDashboardStats(params: {
   region: RegionFilter;
   type?: TypeFilter;
 }): Promise<DashboardResponseDto> { … }
+export async function getFailureAnalysis(params: {
+  batchId?: number | null;
+  region: RegionFilter;
+  type?: TypeFilter;
+  weeks?: number;
+}): Promise<FailureAnalysisDto> { … }
 ```
 
 ### coprod-frontend/types/coprod.ts
@@ -1285,6 +1505,50 @@ export interface ApiErrorResponse {
   error?: string;
   message?: string;
 }
+
+export interface WeeklyFailureDto {
+  semaine: number;
+  label: string;
+  interventions: number;
+  echecs: number;
+  tauxEchec: number;
+}
+
+export interface PorteurStatDto {
+  porteur: string;
+  label: string;
+  codes: string[];
+  total: number;
+  part: number;
+}
+
+export interface FailureCodeStatDto {
+  code: string;
+  label: string;
+  libelle: string | null;
+  porteur: string | null;
+  parSemaine: number[];
+  total: number;
+  part: number;
+  autres: boolean;
+  codesInclus: string[];
+}
+
+export interface FailureAnalysisDto {
+  batchId: number | null;
+  fileName: string | null;
+  uploadedAt: string | null;
+  region: string;
+  type: string;
+  semaines: number[];
+  weekly: WeeklyFailureDto[];
+  totalInterventions: number;
+  totalEchecs: number;
+  tauxGlobal: number;
+  deltaPoints: number | null;
+  porteurs: PorteurStatDto[];
+  topCodes: FailureCodeStatDto[];
+}
 ```
 ## Not included
-- omitted (budget): 27 files — see `[omitted]` in Structure
+- omitted (budget): 31 files — see `[omitted]` in Structure
