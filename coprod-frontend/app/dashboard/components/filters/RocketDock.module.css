@@ -1,0 +1,373 @@
+/* =====================================================
+   FUSÉE — filtres rapides + retour en haut
+   Céramique blanche + crimson, aucun backdrop-filter
+   ===================================================== */
+
+.dock {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56px;
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* ---------- Rail de vol ---------- */
+.rail {
+  position: absolute;
+  top: 108px;
+  bottom: 24px;
+  right: 22px;
+  width: 2px;
+  border-radius: 2px;
+  background: rgba(15, 23, 42, 0.07);
+  overflow: hidden;
+}
+
+.railFill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  background: linear-gradient(180deg, rgba(225, 29, 72, 0.15), rgba(225, 29, 72, 0.55));
+}
+
+/* ---------- Vaisseau (pastille + fusée) ---------- */
+.craft {
+  position: absolute;
+  top: 108px;
+  right: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.chipWrap {
+  position: relative;
+  margin-top: 16px;
+  pointer-events: auto;
+}
+
+.chip,
+.chipOpen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+  box-shadow:
+    0 10px 24px -10px rgba(15, 23, 42, 0.25),
+    0 0 0 1px rgba(225, 29, 72, 0.08);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.chip:hover,
+.chipOpen {
+  border-color: rgba(225, 29, 72, 0.35);
+  box-shadow:
+    0 12px 26px -10px rgba(225, 29, 72, 0.35),
+    0 0 0 1px rgba(225, 29, 72, 0.15);
+}
+
+.chip:focus-visible,
+.chipOpen:focus-visible,
+.rocketBtn:focus-visible,
+.segBtn:focus-visible,
+.segActive:focus-visible,
+.panelLink:focus-visible {
+  outline: 2px solid var(--crimson-600);
+  outline-offset: 2px;
+}
+
+/* Repliée : simple bouton rond ; dépliée au survol / focus / ouverture */
+.chipIcon {
+  display: inline-flex;
+  color: var(--crimson-600);
+}
+
+.chipText,
+.chipChevron {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-width 280ms var(--ease-spring),
+    margin 280ms var(--ease-spring),
+    opacity 200ms ease;
+}
+
+.chipText {
+  font-variant-numeric: tabular-nums;
+}
+
+.chipChevron {
+  display: inline-flex;
+  color: var(--crimson-600);
+}
+
+.craft:hover .chipText,
+.chipWrap:focus-within .chipText,
+.dockOpen .chipText {
+  max-width: 90px;
+  margin-left: 6px;
+  opacity: 1;
+}
+
+.craft:hover .chipChevron,
+.chipWrap:focus-within .chipChevron,
+.dockOpen .chipChevron {
+  max-width: 16px;
+  margin-left: 4px;
+  opacity: 1;
+}
+
+/* ---------- Panneau de filtres ---------- */
+.panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 272px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 24px 48px -16px rgba(15, 23, 42, 0.28),
+    0 0 0 1px rgba(225, 29, 72, 0.08);
+  transform-origin: 100% 0;
+}
+
+.panelUp {
+  top: auto;
+  bottom: calc(100% + 8px);
+  transform-origin: 100% 100%;
+}
+
+.panelLabel {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.segBtn,
+.segActive {
+  position: relative;
+  flex: 1;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 0.76rem;
+  font-weight: 700;
+  transition: color var(--transition-fast);
+}
+
+.segBtn {
+  color: var(--text-secondary);
+}
+
+.segBtn:hover:not(:disabled) {
+  color: var(--crimson-700);
+}
+
+.segBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.segActive {
+  color: #fff;
+}
+
+.segPill {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--crimson-500), var(--crimson-700));
+  box-shadow: 0 6px 14px rgba(225, 29, 72, 0.28);
+}
+
+.segText {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.segText em {
+  font-style: normal;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.64rem;
+  opacity: 0.75;
+}
+
+.panelLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(225, 29, 72, 0.18);
+  background: var(--crimson-50);
+  color: var(--crimson-700);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  transition: background-color var(--transition-fast);
+}
+
+.panelLink:hover {
+  background: var(--crimson-100);
+}
+
+.panelLink em {
+  margin-left: auto;
+  font-style: normal;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.64rem;
+  opacity: 0.8;
+}
+
+/* ---------- Fusée ---------- */
+.rocketBtn {
+  position: relative;
+  width: 30px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  transform-origin: 50% 40%;
+  filter: drop-shadow(0 10px 12px rgba(15, 23, 42, 0.22));
+}
+
+.rocketSvg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 30px;
+  height: 69px;
+}
+
+.flame {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  width: 12px;
+  height: 26px;
+  margin-left: -6px;
+  transform-origin: 50% 0;
+}
+
+.flameHover {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  transition: transform 260ms var(--ease-spring);
+}
+
+.rocketBtn:hover .flameHover {
+  transform: scaleY(1.45);
+}
+
+.flameCore {
+  position: absolute;
+  inset: 0;
+  border-radius: 50% 50% 50% 50% / 20% 20% 80% 80%;
+  background: linear-gradient(180deg, #fff7ed 0%, #fdba74 30%, #f43f5e 68%, rgba(244, 63, 94, 0) 100%);
+  transform-origin: 50% 0;
+  animation: flicker 0.14s ease-in-out infinite alternate;
+}
+
+.flameCore::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 0;
+  height: 55%;
+  border-radius: 50% 50% 50% 50% / 20% 20% 80% 80%;
+  background: linear-gradient(180deg, #ffffff, rgba(255, 255, 255, 0));
+}
+
+.flameLaunch .flameHover {
+  transform: scaleY(2.2);
+}
+
+@keyframes flicker {
+  from {
+    transform: scaleY(0.82) scaleX(0.94);
+    opacity: 0.85;
+  }
+  to {
+    transform: scaleY(1.06) scaleX(1.04);
+    opacity: 1;
+  }
+}
+
+/* ---------- Mobile : fusée fixe en bas à droite ---------- */
+@media (max-width: 900px) {
+  .dock {
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 0;
+  }
+  .rail {
+    display: none;
+  }
+  .craft {
+    top: auto;
+    bottom: 10px;
+    right: 12px;
+    align-items: flex-end;
+    transform: none !important;
+  }
+  .chipWrap {
+    margin: 0 0 34px;
+  }
+  .panel {
+    top: auto;
+    bottom: calc(100% + 8px);
+    transform-origin: 100% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flameCore {
+    animation: none;
+  }
+}

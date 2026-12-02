@@ -200,6 +200,7 @@ export default function WeeklyEvolutionChart({
   const cardRef = useRef<HTMLElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const beaconRef = useRef<HTMLDivElement | null>(null);
   const fpsRef = useRef<HTMLSpanElement | null>(null);
   const zoomLabelRef = useRef<HTMLSpanElement | null>(null);
 
@@ -339,7 +340,7 @@ export default function WeeklyEvolutionChart({
     );
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: (window.devicePixelRatio || 1) < 1.5,
       alpha: true,
       stencil: false,
       powerPreference: "high-performance",
@@ -396,10 +397,10 @@ export default function WeeklyEvolutionChart({
     const disposables: Array<{ dispose: () => void }> = [];
 
     const stageGeo = new THREE.BoxGeometry(stageWidth + 2.8, 0.24, 5.4);
-    const stageMat = new THREE.MeshStandardMaterial({
+    const stageMat = new THREE.MeshPhongMaterial({
       color: 0xffffff,
-      roughness: 0.28,
-      metalness: 0.05,
+      shininess: 60,
+      specular: 0x3a3a3a,
     });
     const stageMesh = new THREE.Mesh(stageGeo, stageMat);
     stageMesh.position.set(0, -0.14, 0.2);
@@ -504,44 +505,44 @@ export default function WeeklyEvolutionChart({
     const capGeo = new THREE.BoxGeometry(barW * 1.04, 0.08, barD * 1.04);
     disposables.push(capGeo);
 
-    const crimsonMat = new THREE.MeshStandardMaterial({
+    const crimsonMat = new THREE.MeshPhongMaterial({
       color: 0xe11d48,
       emissive: 0x881337,
       emissiveIntensity: 0.14,
-      roughness: 0.24,
-      metalness: 0.16,
+      shininess: 80,
+      specular: 0x3a3a3a,
     });
 
-    const peakMat = new THREE.MeshStandardMaterial({
+    const peakMat = new THREE.MeshPhongMaterial({
       color: 0x7c3aed,
       emissive: 0x5b21b6,
       emissiveIntensity: 0.28,
-      roughness: 0.2,
-      metalness: 0.22,
+      shininess: 90,
+      specular: 0x3a3a3a,
     });
 
-    const emeraldMat = new THREE.MeshStandardMaterial({
+    const emeraldMat = new THREE.MeshPhongMaterial({
       color: 0x059669,
       emissive: 0x064e3b,
       emissiveIntensity: 0.14,
-      roughness: 0.24,
-      metalness: 0.15,
+      shininess: 80,
+      specular: 0x3a3a3a,
     });
 
-    const hoverCrimsonMat = new THREE.MeshStandardMaterial({
+    const hoverCrimsonMat = new THREE.MeshPhongMaterial({
       color: 0xf43f5e,
       emissive: 0xe11d48,
       emissiveIntensity: 0.45,
-      roughness: 0.16,
-      metalness: 0.25,
+      shininess: 100,
+      specular: 0x3a3a3a,
     });
 
-    const hoverEmeraldMat = new THREE.MeshStandardMaterial({
+    const hoverEmeraldMat = new THREE.MeshPhongMaterial({
       color: 0x10b981,
       emissive: 0x059669,
       emissiveIntensity: 0.4,
-      roughness: 0.16,
-      metalness: 0.22,
+      shininess: 100,
+      specular: 0x3a3a3a,
     });
 
     const capWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -570,8 +571,7 @@ export default function WeeklyEvolutionChart({
     const barEntries: WeekBarEntry[] = [];
     const hitboxes: THREE.Mesh[] = [];
     const curvePoints: THREE.Vector3[] = [];
-    let peakBeacon: THREE.Mesh | null = null;
-    let peakBeaconBaseY = MAX_BAR_HEIGHT;
+    let beaconWorld: THREE.Vector3 | null = null;
 
     data.forEach((item, idx) => {
       const x = -stageWidth / 2 + (idx + 0.5) * slotWidth;
@@ -605,19 +605,7 @@ export default function WeeklyEvolutionChart({
       scene.add(okMesh);
 
       if (isPeak) {
-        const crystalGeo = new THREE.OctahedronGeometry(0.32, 0);
-        const crystalMat = new THREE.MeshStandardMaterial({
-          color: 0x8b5cf6,
-          emissive: 0x7c3aed,
-          emissiveIntensity: 0.6,
-          roughness: 0.15,
-          metalness: 0.4,
-        });
-        peakBeacon = new THREE.Mesh(crystalGeo, crystalMat);
-        peakBeaconBaseY = targetTotalH + 0.85;
-        peakBeacon.position.set(x - barW * 0.48, peakBeaconBaseY, -0.22);
-        scene.add(peakBeacon);
-        disposables.push(crystalGeo, crystalMat);
+        beaconWorld = new THREE.Vector3(x - barW * 0.48, targetTotalH + 0.85, -0.22);
       }
 
       // Hauteur de la courbe % calibrée exactement sur 0..100% (axe Y droit)
@@ -654,23 +642,23 @@ export default function WeeklyEvolutionChart({
       const curve = new THREE.CatmullRomCurve3(curvePoints);
       const tubeSegments = Math.min(curvePoints.length * 8, 180);
       const tubeGeo = new THREE.TubeGeometry(curve, tubeSegments, 0.085, 8, false);
-      const tubeMat = new THREE.MeshStandardMaterial({
+      const tubeMat = new THREE.MeshPhongMaterial({
         color: 0x059669,
         emissive: 0x10b981,
         emissiveIntensity: 0.45,
-        roughness: 0.2,
-        metalness: 0.25,
+        shininess: 90,
+        specular: 0x3a3a3a,
       });
       scene.add(new THREE.Mesh(tubeGeo, tubeMat));
       disposables.push(tubeGeo, tubeMat);
     }
 
     const nodeGeo = new THREE.SphereGeometry(0.14, 12, 12);
-    const nodeMat = new THREE.MeshStandardMaterial({
+    const nodeMat = new THREE.MeshPhongMaterial({
       color: 0xffffff,
       emissive: 0x059669,
       emissiveIntensity: 0.55,
-      roughness: 0.15,
+      shininess: 100,
     });
     const nodeInstances = new THREE.InstancedMesh(
       nodeGeo,
@@ -823,6 +811,9 @@ export default function WeeklyEvolutionChart({
     let isInViewport = true;
     let isTabVisible = true;
 
+    // Rendu à la demande : on ne redessine que si quelque chose bouge
+    let needsRender = true;
+
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -831,6 +822,7 @@ export default function WeeklyEvolutionChart({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      needsRender = true;
     });
     resizeObserver.observe(container);
 
@@ -844,6 +836,7 @@ export default function WeeklyEvolutionChart({
 
     const handleVisibility = () => {
       isTabVisible = document.visibilityState === "visible";
+      needsRender = true;
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
@@ -856,10 +849,31 @@ export default function WeeklyEvolutionChart({
 
     const animStart = performance.now();
     let fpsFrames = 0;
+    let renderedFrames = 0;
     let fpsLastCheck = performance.now();
+    const beaconVec = new THREE.Vector3();
+
+    // Projette le cristal (overlay CSS) sur l'écran : seulement quand la caméra bouge
+    const updateBeacon = (opacity: number) => {
+      const el = beaconRef.current;
+      if (!el) return;
+      if (!beaconWorld) {
+        el.style.opacity = "0";
+        return;
+      }
+      beaconVec.copy(beaconWorld).project(camera);
+      const w = canvasEl.clientWidth;
+      const h = canvasEl.clientHeight;
+      const sx = (beaconVec.x * 0.5 + 0.5) * w;
+      const sy = (-beaconVec.y * 0.5 + 0.5) * h;
+      const scale = THREE.MathUtils.clamp(camControlRef.current.baseRadius / currentRadius, 0.6, 1.8);
+      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+      el.style.opacity = beaconVec.z < 1 ? opacity.toFixed(2) : "0";
+    };
     let rafId = 0;
 
     let wasPaused = false;
+    let idleFrames = 0;
 
     const adaptResolution = (fps: number) => {
       if (fps < 48 && pixelRatio > minPixelRatio) {
@@ -867,6 +881,7 @@ export default function WeeklyEvolutionChart({
         if (++slowChecks >= 2) {
           pixelRatio = Math.max(minPixelRatio, pixelRatio - 0.25);
           renderer.setPixelRatio(pixelRatio);
+          needsRender = true;
           slowChecks = 0;
         }
       } else if (fps >= 57 && pixelRatio < maxPixelRatio) {
@@ -874,6 +889,7 @@ export default function WeeklyEvolutionChart({
         if (++fastChecks >= 8) {
           pixelRatio = Math.min(maxPixelRatio, pixelRatio + 0.25);
           renderer.setPixelRatio(pixelRatio);
+          needsRender = true;
           fastChecks = 0;
         }
       } else {
@@ -892,17 +908,22 @@ export default function WeeklyEvolutionChart({
         // Reprise : ne pas compter le temps de pause dans la mesure FPS
         wasPaused = false;
         fpsFrames = 0;
+        renderedFrames = 0;
         fpsLastCheck = now;
+        needsRender = true;
       }
 
+      // FPS affichés = images réellement livrées à l'écran par la boucle
       fpsFrames++;
       if (now - fpsLastCheck >= 500) {
         const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
         if (fpsRef.current) {
           fpsRef.current.textContent = `${fps} FPS`;
         }
-        adaptResolution(fps);
+        // La résolution ne s'adapte que pendant un rendu continu (interaction / animation)
+        if (renderedFrames >= fpsFrames * 0.9) adaptResolution(fps);
         fpsFrames = 0;
+        renderedFrames = 0;
         fpsLastCheck = now;
       }
 
@@ -914,11 +935,22 @@ export default function WeeklyEvolutionChart({
         ctrl.targetTheta = Math.sin(now * 0.00045) * 0.65;
       }
 
-      currentTheta += (ctrl.targetTheta - currentTheta) * 0.09;
-      currentPhi += (ctrl.targetPhi - currentPhi) * 0.09;
-      currentRadius += (ctrl.targetRadius - currentRadius) * 0.1;
-      currentTargetX += (ctrl.targetX - currentTargetX) * 0.1;
-      currentTargetY += (ctrl.targetY - currentTargetY) * 0.1;
+      const camDelta = Math.max(
+        Math.abs(ctrl.targetTheta - currentTheta),
+        Math.abs(ctrl.targetPhi - currentPhi),
+        Math.abs(ctrl.targetRadius - currentRadius) * 0.05,
+        Math.abs(ctrl.targetX - currentTargetX) * 0.05,
+        Math.abs(ctrl.targetY - currentTargetY) * 0.05
+      );
+      const cameraMoving = camDelta > 0.00008;
+
+      if (cameraMoving) {
+        currentTheta += (ctrl.targetTheta - currentTheta) * 0.09;
+        currentPhi += (ctrl.targetPhi - currentPhi) * 0.09;
+        currentRadius += (ctrl.targetRadius - currentRadius) * 0.1;
+        currentTargetX += (ctrl.targetX - currentTargetX) * 0.1;
+        currentTargetY += (ctrl.targetY - currentTargetY) * 0.1;
+      }
 
       const horizDist = currentRadius * Math.cos(currentPhi);
       camera.position.set(
@@ -959,24 +991,24 @@ export default function WeeklyEvolutionChart({
             hoverRing.visible = false;
             setHoveredWeek(null);
           }
+          needsRender = true;
         }
       }
 
+      let barsMoving = riseProgress < 1;
       for (let i = 0; i < barEntries.length; i++) {
         const entry = barEntries[i];
         const hoverBoost = i === activeHoverIdx ? 1.06 : 1.0;
         const hTotal = entry.targetTotalH * easedRise * hoverBoost;
         const hOk = entry.targetOkH * easedRise * hoverBoost;
-
-        entry.totalMesh.scale.y += (hTotal - entry.totalMesh.scale.y) * 0.18;
-        entry.okMesh.scale.y += (hOk - entry.okMesh.scale.y) * 0.18;
-        entry.capMesh.position.y = entry.totalMesh.scale.y + 0.04;
-      }
-
-      if (peakBeacon) {
-        peakBeacon.rotation.y = now * 0.0018;
-        peakBeacon.position.y =
-          peakBeaconBaseY + Math.sin(now * 0.003) * 0.18;
+        const dTotal = hTotal - entry.totalMesh.scale.y;
+        const dOk = hOk - entry.okMesh.scale.y;
+        if (Math.abs(dTotal) > 0.0008 || Math.abs(dOk) > 0.0008) {
+          barsMoving = true;
+          entry.totalMesh.scale.y += dTotal * 0.18;
+          entry.okMesh.scale.y += dOk * 0.18;
+          entry.capMesh.position.y = entry.totalMesh.scale.y + 0.04;
+        }
       }
 
       if (hoverRing.visible) {
@@ -984,7 +1016,26 @@ export default function WeeklyEvolutionChart({
         hoverRing.scale.set(pulse, pulse, 1);
       }
 
+      // En mouvement : résolution adaptée aux FPS · au repos : une image pleine résolution (nette)
+      const active = cameraMoving || barsMoving || hoverRing.visible;
+      if (active) {
+        idleFrames = 0;
+        if (renderer.getPixelRatio() !== pixelRatio) {
+          renderer.setPixelRatio(pixelRatio);
+          needsRender = true;
+        }
+      } else if (++idleFrames === 12 && renderer.getPixelRatio() !== maxPixelRatio) {
+        renderer.setPixelRatio(maxPixelRatio);
+        needsRender = true;
+      }
+
+      // Scène immobile -> aucun redessin (GPU au repos, la page reste à la fréquence de l'écran)
+      if (!(needsRender || active)) return;
+      needsRender = false;
+
       renderer.render(scene, camera);
+      renderedFrames++;
+      updateBeacon(easedRise);
     };
 
     rafId = requestAnimationFrame(animate);
@@ -1158,6 +1209,9 @@ export default function WeeklyEvolutionChart({
           }`}
         >
           <div ref={mountRef} className={styles.canvasMount} />
+          <div ref={beaconRef} className={styles.beaconOverlay} aria-hidden="true">
+            <span className={styles.beaconGem} />
+          </div>
 
           {/* Floating Zoom / Orbit / Capture / Fullscreen Dock */}
           <div className={styles.floatingControlDock}>

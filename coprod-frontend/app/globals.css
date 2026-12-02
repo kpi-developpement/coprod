@@ -100,17 +100,16 @@ button {
 }
 
 /* Global Keyframes 2080 */
+/* transform + opacity uniquement : animé par le compositeur, aucun repaint */
 @keyframes pulseBeacon {
   0%,
   100% {
     transform: scale(1);
     opacity: 1;
-    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55);
   }
   50% {
-    transform: scale(1.15);
-    opacity: 0.9;
-    box-shadow: 0 0 0 8px rgba(225, 29, 72, 0);
+    transform: scale(1.25);
+    opacity: 0.7;
   }
 }
 
@@ -172,4 +171,10 @@ button {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Captures PNG : libère la hauteur des zones scrollables dans le clone */
+[data-capture-host] [data-capture-expand] {
+  max-height: none !important;
+  overflow: visible !important;
 }

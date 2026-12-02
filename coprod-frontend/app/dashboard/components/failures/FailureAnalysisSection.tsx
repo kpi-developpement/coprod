@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { FailureAnalysisDto, TypeFilter } from "@/types/coprod";
 import AnimatedCounter from "../ui/animations/AnimatedCounter";
+import CaptureButton from "../ui/capture/CaptureButton";
+import { captureFileName } from "../ui/capture/saveImage";
 import {
   DEFAULT_PERIOD,
   FailurePeriod,
@@ -71,6 +73,17 @@ export default function FailureAnalysisSection({
   isLoading,
 }: FailureAnalysisSectionProps) {
   const [porteurFilter, setPorteurFilter] = useState<string | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const insightsRef = useRef<HTMLElement | null>(null);
+  const fileTag = (part: string) =>
+    captureFileName(
+      "ECHECS",
+      part,
+      data.region,
+      data.type,
+      data.semaines.length > 0 ? `S${data.semaines[0]}-S${data.semaines[data.semaines.length - 1]}` : null,
+      societe
+    );
   const insights = useMemo(() => buildInsights(data), [data]);
   const hasData = data.weekly.length > 0;
   const wide = data.semaines.length > 4;
@@ -89,11 +102,18 @@ export default function FailureAnalysisSection({
   };
 
   return (
-    <section className={styles.section} aria-labelledby="failure-title" aria-busy={isLoading}>
+    <section
+      ref={sectionRef}
+      id="analyse-echecs"
+      className={styles.section}
+      aria-labelledby="failure-title"
+      aria-busy={isLoading}
+    >
       <header className={styles.sectionHeader}>
         <AnimatePresence>
           {isLoading && (
             <motion.span
+              data-capture-ignore
               className={styles.progress}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -119,6 +139,7 @@ export default function FailureAnalysisSection({
             </div>
           </div>
 
+          <div className={styles.headerActions}>
           {hasData && (
             <dl className={styles.summary}>
               <div>
@@ -141,6 +162,10 @@ export default function FailureAnalysisSection({
               </div>
             </dl>
           )}
+          {hasData && (
+            <CaptureButton targetRef={sectionRef} fileName={fileTag("RAPPORT")} label="Capturer le rapport" />
+          )}
+          </div>
         </div>
 
         <FilterBar
@@ -174,11 +199,12 @@ export default function FailureAnalysisSection({
         <div className={isLoading ? styles.dimmed : styles.ready}>
           <div className={wide ? styles.gridWide : styles.grid}>
             <Reveal delay={0} className={styles.cellEvolution}>
-              <WeeklyFailureCard data={data} type={type} />
+              <WeeklyFailureCard data={data} type={type} fileName={fileTag("EVOLUTION")} />
             </Reveal>
             <Reveal delay={0.06} className={styles.cellPorteur}>
               <PorteurCard
                 data={data}
+                fileName={fileTag("PORTEURS")}
                 active={activePorteur}
                 onToggle={(p) => setPorteurFilter((cur) => (cur === p ? null : p))}
               />
@@ -186,6 +212,7 @@ export default function FailureAnalysisSection({
             <Reveal delay={0.12} className={styles.cellCodes}>
               <TopCodesCard
                 data={data}
+                fileName={fileTag("TOP-CODES")}
                 activePorteur={activePorteur}
                 onClearPorteur={() => setPorteurFilter(null)}
               />
@@ -194,9 +221,10 @@ export default function FailureAnalysisSection({
 
           {insights.length > 0 && (
             <Reveal delay={0.16}>
-              <aside className={styles.insights} aria-label="À retenir">
+              <aside ref={insightsRef} className={styles.insights} aria-label="À retenir">
                 <div className={styles.insightsBadge}>
                   <motion.span
+                    data-reveal
                     className={styles.insightsStar}
                     initial={{ rotate: -90, scale: 0.4 }}
                     whileInView={{ rotate: 0, scale: 1 }}
@@ -207,9 +235,13 @@ export default function FailureAnalysisSection({
                   </motion.span>
                   À retenir
                 </div>
+                <span className={styles.insightsCapture}>
+                  <CaptureButton targetRef={insightsRef} fileName={fileTag("A-RETENIR")} />
+                </span>
                 <ul className={styles.insightsList}>
                   {insights.map((ins, i) => (
                     <motion.li
+                      data-reveal
                       key={`${ins.highlight}-${ins.text}`}
                       initial={{ opacity: 0, x: -10 }}
                       whileInView={{ opacity: 1, x: 0 }}
@@ -241,6 +273,7 @@ function Reveal({
 }) {
   return (
     <motion.div
+      data-reveal
       className={className}
       initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -307,7 +340,7 @@ function FilterBar({
   };
 
   return (
-    <div className={styles.filterBar}>
+    <div className={styles.filterBar} data-capture-ignore>
       <div className={styles.filterRow}>
         <span className={styles.filterLabel}>
           <CalendarRange size={13} /> Période
@@ -439,7 +472,16 @@ function FilterBar({
 /* 1. Évolution hebdomadaire                                           */
 /* ------------------------------------------------------------------ */
 
-function WeeklyFailureCard({ data, type }: { data: FailureAnalysisDto; type: TypeFilter }) {
+function WeeklyFailureCard({
+  data,
+  type,
+  fileName,
+}: {
+  data: FailureAnalysisDto;
+  type: TypeFilter;
+  fileName: string;
+}) {
+  const cardRef = useRef<HTMLElement | null>(null);
   const chartData = data.weekly;
   const dense = chartData.length > 6;
   const maxVolume = Math.max(...chartData.map((w) => w.interventions), 1);
@@ -454,8 +496,10 @@ function WeeklyFailureCard({ data, type }: { data: FailureAnalysisDto; type: Typ
     delta === null || delta === 0 ? styles.deltaFlat : delta > 0 ? styles.deltaUp : styles.deltaDown;
 
   return (
-    <article className={styles.card}>
-      <CardHeader icon={<TrendingUp size={16} />} title="Évolution hebdomadaire" />
+    <article ref={cardRef} className={styles.card}>
+      <CardHeader icon={<TrendingUp size={16} />} title="Évolution hebdomadaire">
+        <CaptureButton targetRef={cardRef} fileName={fileName} tone="dark" />
+      </CardHeader>
       <p className={styles.cardSub}>
         {activityLabel(type)} · {weekRange(data.semaines)}
       </p>
@@ -587,18 +631,23 @@ function WeeklyFailureCard({ data, type }: { data: FailureAnalysisDto; type: Typ
 
 function PorteurCard({
   data,
+  fileName,
   active,
   onToggle,
 }: {
   data: FailureAnalysisDto;
+  fileName: string;
   active: string | null;
   onToggle: (porteur: string) => void;
 }) {
+  const cardRef = useRef<HTMLElement | null>(null);
   const max = Math.max(...data.porteurs.map((p) => p.total), 1);
 
   return (
-    <article className={styles.card}>
-      <CardHeader icon={<Layers size={16} />} title="Répartition par porteur" />
+    <article ref={cardRef} className={styles.card}>
+      <CardHeader icon={<Layers size={16} />} title="Répartition par porteur">
+        <CaptureButton targetRef={cardRef} fileName={fileName} tone="dark" />
+      </CardHeader>
 
       <ul className={styles.porteurList}>
         {data.porteurs.map((p, i) => {
@@ -646,7 +695,7 @@ function PorteurCard({
       </ul>
 
       <div className={styles.totalBlock}>
-        <span className={styles.totalShine} aria-hidden="true" />
+        <span className={styles.totalShine} aria-hidden="true" data-capture-ignore />
         <span className={styles.totalLabel}>Volume total d&apos;échecs</span>
         <span className={styles.totalValue}>
           <AnimatedCounter value={data.totalEchecs} durationMs={900} />
@@ -663,13 +712,16 @@ function PorteurCard({
 
 function TopCodesCard({
   data,
+  fileName,
   activePorteur,
   onClearPorteur,
 }: {
   data: FailureAnalysisDto;
+  fileName: string;
   activePorteur: string | null;
   onClearPorteur: () => void;
 }) {
+  const cardRef = useRef<HTMLElement | null>(null);
   const [hover, setHover] = useState<{ row: string; col: number } | null>(null);
   const porteurLabel = data.porteurs.find((p) => p.porteur === activePorteur)?.label ?? null;
 
@@ -693,7 +745,7 @@ function TopCodesCard({
   };
 
   return (
-    <article className={styles.card}>
+    <article ref={cardRef} className={styles.card}>
       <CardHeader icon={<Flame size={16} />} title="Top codes échecs">
         <AnimatePresence>
           {porteurLabel && (
@@ -709,9 +761,10 @@ function TopCodesCard({
             </motion.button>
           )}
         </AnimatePresence>
+        <CaptureButton targetRef={cardRef} fileName={fileName} tone="dark" />
       </CardHeader>
 
-      <div className={styles.tableScroll} onMouseLeave={() => setHover(null)}>
+      <div className={styles.tableScroll} data-capture-expand onMouseLeave={() => setHover(null)}>
         <table className={styles.codesTable}>
           <thead>
             <tr>

@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowUpDown, Search, Star, Table2 } from "lucide-react";
 import { TypeFilter, WeeklyStatDto } from "@/types/coprod";
 import SlideUp from "../ui/animations/SlideUp";
+import CaptureButton from "../ui/capture/CaptureButton";
+import { captureFileName } from "../ui/capture/saveImage";
 import styles from "./WeeklyStatsTable.module.css";
 
 interface WeeklyStatsTableProps {
@@ -20,6 +22,7 @@ export default function WeeklyStatsTable({
   type,
 }: WeeklyStatsTableProps) {
   const [search, setSearch] = useState("");
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [sortField, setSortField] = useState<SortField>("semaine");
   const [sortAsc, setSortAsc] = useState<boolean>(true);
 
@@ -58,7 +61,7 @@ export default function WeeklyStatsTable({
   };
 
   return (
-    <SlideUp delay={0.2} className={styles.card}>
+    <SlideUp ref={cardRef} delay={0.2} className={styles.card}>
       <div className={styles.header}>
         <div className={styles.titleBlock}>
           <div className={styles.iconBox}>
@@ -71,7 +74,7 @@ export default function WeeklyStatsTable({
         </div>
 
         <div className={styles.controls}>
-          <div className={styles.searchWrap}>
+          <div className={styles.searchWrap} data-capture-ignore>
             <Search size={14} className={styles.searchIcon} />
             <input
               type="text"
@@ -85,13 +88,18 @@ export default function WeeklyStatsTable({
           <span className={styles.countBadge}>
             {filteredAndSorted.length} SEM.
           </span>
+          <CaptureButton
+            targetRef={cardRef}
+            fileName={captureFileName("DETAIL-HEBDO", type)}
+            label="Capture"
+          />
         </div>
       </div>
 
       {filteredAndSorted.length === 0 ? (
         <div className={styles.empty}>Aucune semaine trouvée pour ce filtre.</div>
       ) : (
-        <div className={styles.tableScroll}>
+        <div className={styles.tableScroll} data-capture-expand>
           <table className={styles.table}>
             <thead>
               <tr>

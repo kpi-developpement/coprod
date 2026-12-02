@@ -509,6 +509,21 @@
 .cardHeaderExtra {
   margin-left: auto;
   display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.insightsCapture {
+  order: 3;
+  margin-left: auto;
+  align-self: flex-start;
 }
 
 .cardIcon {

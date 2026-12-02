@@ -1,3 +1,4 @@
+import { saveImageBlob } from "../ui/capture/saveImage";
 import {
   KpiSummaryDto,
   RegionFilter,
@@ -14,23 +15,6 @@ export interface ExportChartOptions {
 }
 
 export type ExportResultStatus = "saved" | "downloaded" | "cancelled";
-
-interface SaveFilePickerHandle {
-  createWritable: () => Promise<{
-    write: (data: Blob) => Promise<void>;
-    close: () => Promise<void>;
-  }>;
-}
-
-interface WindowWithSavePicker {
-  showSaveFilePicker?: (options?: {
-    suggestedName?: string;
-    types?: Array<{
-      description: string;
-      accept: Record<string, string[]>;
-    }>;
-  }) => Promise<SaveFilePickerHandle>;
-}
 
 /**
  * Calcule un plafond propre divisible par 4 pour l'axe Y gauche.
@@ -1138,40 +1122,5 @@ export async function exportDetailedChartImage(
   const dateStamp = new Date().toISOString().slice(0, 10);
   const suggestedName = `COPROD_${region}_${type}_${dateStamp}.png`;
 
-  const winWithPicker = window as unknown as WindowWithSavePicker;
-  if (
-    typeof winWithPicker.showSaveFilePicker === "function" &&
-    window.isSecureContext
-  ) {
-    try {
-      const fileHandle = await winWithPicker.showSaveFilePicker({
-        suggestedName,
-        types: [
-          {
-            description: "Image PNG Haute Définition",
-            accept: { "image/png": [".png"] },
-          },
-        ],
-      });
-      const writable = await fileHandle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return "saved";
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return "cancelled";
-      }
-    }
-  }
-
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = suggestedName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-
-  return "downloaded";
+  return saveImageBlob(blob, suggestedName);
 }

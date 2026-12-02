@@ -499,3 +499,79 @@
     height: 350px;
   }
 }
+/* Cristal du pic : overlay CSS projeté depuis la scène 3D (animé par le compositeur, 0 rendu WebGL) */
+.beaconOverlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.beaconGem {
+  position: absolute;
+  left: -10px;
+  top: -16px;
+  width: 20px;
+  height: 30px;
+  perspective: 80px;
+  animation: gemBob 2.1s ease-in-out infinite;
+}
+
+.beaconGem::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0, 100% 46%, 50% 100%, 0 46%);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0 46%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(90deg, #ddd6fe 0 50%, #7c3aed 50% 100%);
+  animation: gemSpin 3.2s linear infinite;
+}
+
+.beaconGem::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: -12px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(124, 58, 237, 0.35), rgba(124, 58, 237, 0));
+  animation: gemShadow 2.1s ease-in-out infinite;
+}
+
+@keyframes gemSpin {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+@keyframes gemBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes gemShadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.75);
+    opacity: 0.6;
+  }
+}

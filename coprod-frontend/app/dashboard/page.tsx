@@ -31,7 +31,7 @@ import KpiGrid from "./components/cards/KpiGrid";
 import WeeklyEvolutionChart from "./components/charts/WeeklyEvolutionChart";
 import WeeklyStatsTable from "./components/tables/WeeklyStatsTable";
 import FailureAnalysisSection from "./components/failures/FailureAnalysisSection";
-import FloatingCommandShip from "./components/filters/FloatingCommandShip";
+import RocketDock from "./components/filters/RocketDock";
 import {
   DEFAULT_PERIOD,
   FailurePeriod,
@@ -297,7 +297,7 @@ export default function DashboardPage() {
             />
           </motion.div>
 
-          <FloatingCommandShip
+          <RocketDock
             visible={shipVisible}
             region={region}
             type={type}
