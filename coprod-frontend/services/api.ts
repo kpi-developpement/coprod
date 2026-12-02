@@ -83,6 +83,8 @@ export async function getFailureAnalysis(params: {
   region: RegionFilter;
   type?: TypeFilter;
   weeks?: number;
+  semaines?: number[];
+  societe?: string | null;
 }): Promise<FailureAnalysisDto> {
   const query = new URLSearchParams();
 
@@ -94,8 +96,13 @@ export async function getFailureAnalysis(params: {
   if (params.type && params.type !== "ALL") {
     query.set("type", params.type);
   }
-  if (params.weeks) {
+  if (params.semaines && params.semaines.length > 0) {
+    query.set("semaines", params.semaines.join(","));
+  } else if (params.weeks) {
     query.set("weeks", String(params.weeks));
+  }
+  if (params.societe) {
+    query.set("societe", params.societe);
   }
 
   const response = await fetch(`${API_BASE_URL}/dashboard/echecs?${query.toString()}`, {

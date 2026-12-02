@@ -25,6 +25,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Analyse des échecs (cahier ATS / SFR) :
@@ -37,34 +40,45 @@ import java.util.Map;
 public class FailureAnalysisService {
 
     public static final int DEFAULT_WEEKS = 2;
-    private static final int MAX_WEEKS = 12;
+    private static final int MAX_WEEKS = 53;
     private static final int TOP_CODES = 9;
 
     private final ImportBatchRepository importBatchRepository;
     private final InterventionRepository interventionRepository;
 
     @Transactional(readOnly = true)
-    public FailureAnalysisDto analyse(Long batchId, String region, String type, Integer weeks) {
+    public FailureAnalysisDto analyse(Long batchId, String region, String type, Integer weeks,
+                                      List<Integer> semainesDemandees, String societe) {
         String normRegion = normalizeFilter(region);
         String normType = normalizeFilter(type);
+        String normSociete = normalizeFilter(societe);
         int nbWeeks = weeks == null ? DEFAULT_WEEKS : Math.max(1, Math.min(MAX_WEEKS, weeks));
+        Set<Integer> customWeeks = semainesDemandees == null ? Set.of()
+                : semainesDemandees.stream().filter(Objects::nonNull).collect(Collectors.toSet());
 
         ImportBatch batch = resolveBatch(batchId);
         if (batch == null) {
-            return empty(normRegion, normType);
+            return empty(normRegion, normType, normSociete);
         }
 
-        // 1. Évolution hebdomadaire -> on garde les N dernières semaines présentes
+        List<String> societes = interventionRepository.findDistinctSocietes(batch.getId(), normRegion, normType);
+
+        // 1. Évolution hebdomadaire -> semaines choisies, sinon les N dernières semaines présentes
         List<InterventionRepository.WeeklyFailureProjection> allWeeks =
-                interventionRepository.getWeeklyFailures(batch.getId(), normRegion, normType);
-        List<InterventionRepository.WeeklyFailureProjection> selected =
-                allWeeks.subList(Math.max(0, allWeeks.size() - nbWeeks), allWeeks.size());
+                interventionRepository.getWeeklyFailures(batch.getId(), normRegion, normType, normSociete);
+        List<Integer> disponibles = allWeeks.stream().map(InterventionRepository.WeeklyFailureProjection::getSemaine).toList();
+
+        List<InterventionRepository.WeeklyFailureProjection> selected = customWeeks.isEmpty()
+                ? allWeeks.subList(Math.max(0, allWeeks.size() - nbWeeks), allWeeks.size())
+                : allWeeks.stream().filter(w -> customWeeks.contains(w.getSemaine())).toList();
 
         if (selected.isEmpty()) {
-            FailureAnalysisDto dto = empty(normRegion, normType);
+            FailureAnalysisDto dto = empty(normRegion, normType, normSociete);
             dto.setBatchId(batch.getId());
             dto.setFileName(batch.getFileName());
             dto.setUploadedAt(batch.getUploadedAt());
+            dto.setSemainesDisponibles(disponibles);
+            dto.setSocietesDisponibles(societes);
             return dto;
         }
 
@@ -100,7 +114,7 @@ public class FailureAnalysisService {
         Map<String, Map<String, Long>> libellesByCode = new HashMap<>();
 
         List<InterventionRepository.FailureCodeProjection> rows = interventionRepository.getFailureCodes(
-                batch.getId(), normRegion, normType, semaines.get(0), semaines.get(semaines.size() - 1));
+                batch.getId(), normRegion, normType, normSociete, semaines);
 
         for (InterventionRepository.FailureCodeProjection r : rows) {
             Integer idx = weekIndex.get(r.getSemaine());
@@ -124,22 +138,15 @@ public class FailureAnalysisService {
                 .thenComparing(Map.Entry::getKey));
 
         List<FailureCodeStatDto> topCodes = new ArrayList<>();
+        List<FailureCodeStatDto> detailCodes = new ArrayList<>();
         long[] autres = new long[semaines.size()];
         List<String> autresCodes = new ArrayList<>();
 
         for (int i = 0; i < sorted.size(); i++) {
             String codeKey = sorted.get(i).getKey();
             long[] counts = sorted.get(i).getValue();
-            boolean intoAutres = i >= TOP_CODES && sorted.size() > TOP_CODES + 1;
-            if (intoAutres) {
-                for (int w = 0; w < counts.length; w++) {
-                    autres[w] += counts[w];
-                }
-                autresCodes.add(FailurePorteur.displayLabel(codeKey));
-                continue;
-            }
             long total = sum(counts);
-            topCodes.add(FailureCodeStatDto.builder()
+            FailureCodeStatDto stat = FailureCodeStatDto.builder()
                     .code(codeKey)
                     .label(FailurePorteur.displayLabel(codeKey))
                     .libelle(mostFrequent(libellesByCode.get(codeKey)))
@@ -149,7 +156,18 @@ public class FailureAnalysisService {
                     .part(pct(total, codesTotal))
                     .autres(false)
                     .codesInclus(List.of())
-                    .build());
+                    .build();
+            detailCodes.add(stat);
+
+            boolean intoAutres = i >= TOP_CODES && sorted.size() > TOP_CODES + 1;
+            if (intoAutres) {
+                for (int w = 0; w < counts.length; w++) {
+                    autres[w] += counts[w];
+                }
+                autresCodes.add(stat.getLabel());
+            } else {
+                topCodes.add(stat);
+            }
         }
 
         if (!autresCodes.isEmpty()) {
@@ -199,7 +217,10 @@ public class FailureAnalysisService {
                 .uploadedAt(batch.getUploadedAt())
                 .region(normRegion != null ? normRegion : "ALL")
                 .type(normType != null ? normType : "ALL")
+                .societe(normSociete)
                 .semaines(semaines)
+                .semainesDisponibles(disponibles)
+                .societesDisponibles(societes)
                 .weekly(weekly)
                 .totalInterventions(totalInterventions)
                 .totalEchecs(totalEchecs)
@@ -207,6 +228,7 @@ public class FailureAnalysisService {
                 .deltaPoints(delta)
                 .porteurs(porteurs)
                 .topCodes(topCodes)
+                .detailCodes(detailCodes)
                 .build();
     }
 
@@ -218,14 +240,18 @@ public class FailureAnalysisService {
         return importBatchRepository.findTopByOrderByUploadedAtDesc().orElse(null);
     }
 
-    private FailureAnalysisDto empty(String region, String type) {
+    private FailureAnalysisDto empty(String region, String type, String societe) {
         return FailureAnalysisDto.builder()
                 .region(region != null ? region : "ALL")
                 .type(type != null ? type : "ALL")
+                .societe(societe)
                 .semaines(Collections.emptyList())
+                .semainesDisponibles(Collections.emptyList())
+                .societesDisponibles(Collections.emptyList())
                 .weekly(Collections.emptyList())
                 .porteurs(Collections.emptyList())
                 .topCodes(Collections.emptyList())
+                .detailCodes(Collections.emptyList())
                 .build();
     }
 

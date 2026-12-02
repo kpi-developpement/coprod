@@ -341,9 +341,16 @@ export default function WeeklyEvolutionChart({
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
+      stencil: false,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    // Résolution adaptative : on part de min(DPR, 1.5) et on ajuste selon les FPS mesurés
+    const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    const minPixelRatio = Math.min(maxPixelRatio, 0.85);
+    let pixelRatio = maxPixelRatio;
+    let slowChecks = 0;
+    let fastChecks = 0;
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(initialW, initialH);
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -852,19 +859,49 @@ export default function WeeklyEvolutionChart({
     let fpsLastCheck = performance.now();
     let rafId = 0;
 
+    let wasPaused = false;
+
+    const adaptResolution = (fps: number) => {
+      if (fps < 48 && pixelRatio > minPixelRatio) {
+        fastChecks = 0;
+        if (++slowChecks >= 2) {
+          pixelRatio = Math.max(minPixelRatio, pixelRatio - 0.25);
+          renderer.setPixelRatio(pixelRatio);
+          slowChecks = 0;
+        }
+      } else if (fps >= 57 && pixelRatio < maxPixelRatio) {
+        slowChecks = 0;
+        if (++fastChecks >= 8) {
+          pixelRatio = Math.min(maxPixelRatio, pixelRatio + 0.25);
+          renderer.setPixelRatio(pixelRatio);
+          fastChecks = 0;
+        }
+      } else {
+        slowChecks = 0;
+        fastChecks = 0;
+      }
+    };
+
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      if (!isInViewport || !isTabVisible) return;
+      if (!isInViewport || !isTabVisible) {
+        wasPaused = true;
+        return;
+      }
+      if (wasPaused) {
+        // Reprise : ne pas compter le temps de pause dans la mesure FPS
+        wasPaused = false;
+        fpsFrames = 0;
+        fpsLastCheck = now;
+      }
 
       fpsFrames++;
       if (now - fpsLastCheck >= 500) {
-        const fps = Math.min(
-          60,
-          Math.round((fpsFrames * 1000) / (now - fpsLastCheck))
-        );
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
         if (fpsRef.current) {
           fpsRef.current.textContent = `${fps} FPS`;
         }
+        adaptResolution(fps);
         fpsFrames = 0;
         fpsLastCheck = now;
       }

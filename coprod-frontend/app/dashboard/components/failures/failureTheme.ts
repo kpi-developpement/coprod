@@ -105,3 +105,44 @@ export function buildInsights(data: FailureAnalysisDto): Insight[] {
 
   return insights;
 }
+
+/* ===== Période analysée ===== */
+
+export type FailurePeriod =
+  | { mode: "last"; n: number }
+  | { mode: "all" }
+  | { mode: "custom"; semaines: number[] };
+
+export const DEFAULT_PERIOD: FailurePeriod = { mode: "last", n: 2 };
+
+export const PERIOD_PRESETS: { key: string; label: string; period: FailurePeriod }[] = [
+  { key: "last-2", label: "2 sem.", period: { mode: "last", n: 2 } },
+  { key: "last-4", label: "4 sem.", period: { mode: "last", n: 4 } },
+  { key: "last-8", label: "8 sem.", period: { mode: "last", n: 8 } },
+  { key: "all", label: "Tout", period: { mode: "all" } },
+];
+
+export const periodKey = (p: FailurePeriod) =>
+  p.mode === "last" ? `last-${p.n}` : p.mode === "all" ? "all" : "custom";
+
+/** Semaines sélectionnées (vue optimiste, avant la réponse du backend). */
+export function selectedWeeksFor(period: FailurePeriod, available: number[]): number[] {
+  if (period.mode === "all") return available;
+  if (period.mode === "last") return available.slice(Math.max(0, available.length - period.n));
+  const set = new Set(period.semaines);
+  return available.filter((w) => set.has(w));
+}
+
+/** Paramètres d'API correspondant à une période. */
+export function periodToQuery(period: FailurePeriod): { weeks?: number; semaines?: number[] } {
+  if (period.mode === "all") return { weeks: 53 };
+  if (period.mode === "last") return { weeks: period.n };
+  return { semaines: [...period.semaines].sort((a, b) => a - b) };
+}
+
+export function periodShortLabel(period: FailurePeriod, semaines: number[]): string {
+  if (period.mode === "custom") {
+    return semaines.length <= 3 ? semaines.map((s) => `S${s}`).join(" · ") : `${semaines.length} sem. perso`;
+  }
+  return weekRange(semaines);
+}

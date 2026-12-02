@@ -14,8 +14,7 @@
   padding: 24px 28px;
   border-radius: var(--radius-md);
   border: 1.5px dashed rgba(225, 29, 72, 0.35);
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.97);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: all var(--transition-base);

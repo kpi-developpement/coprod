@@ -80,7 +80,10 @@ export interface FailureAnalysisDto {
   uploadedAt: string | null;
   region: string;
   type: string;
+  societe: string | null;
   semaines: number[];
+  semainesDisponibles: number[];
+  societesDisponibles: string[];
   weekly: WeeklyFailureDto[];
   totalInterventions: number;
   totalEchecs: number;
@@ -88,4 +91,5 @@ export interface FailureAnalysisDto {
   deltaPoints: number | null;
   porteurs: PorteurStatDto[];
   topCodes: FailureCodeStatDto[];
+  detailCodes: FailureCodeStatDto[];
 }

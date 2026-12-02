@@ -1,9 +1,7 @@
 .card {
   position: relative;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: rgba(255, 255, 255, 0.97);
   border: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
     0 18px 44px rgba(15, 23, 42, 0.06),
@@ -318,9 +316,7 @@
   gap: 5px;
   padding: 7px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.97);
   border: 1px solid rgba(255, 255, 255, 0.98);
   box-shadow:
     0 14px 32px -8px rgba(15, 23, 42, 0.16),
@@ -387,8 +383,7 @@
   gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.97);
   border: 1px solid rgba(15, 23, 42, 0.08);
   color: var(--text-muted);
   font-family: var(--font-mono), monospace;
@@ -420,8 +415,7 @@
   min-width: 215px;
   padding: 12px 14px;
   border-radius: 16px 4px 16px 4px;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.97);
   border: 1.5px solid rgba(225, 29, 72, 0.32);
   box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
   transition: opacity 140ms ease;

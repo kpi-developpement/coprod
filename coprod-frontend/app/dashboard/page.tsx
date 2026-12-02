@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AnimatePresence,
+  MotionConfig,
+  motion,
+  useScroll,
+  useTransform,
+} from "framer-motion";
 import { AlertTriangle, FileSpreadsheet, Loader2, Sparkles } from "lucide-react";
 import {
   deleteImportBatch,
@@ -25,6 +31,13 @@ import KpiGrid from "./components/cards/KpiGrid";
 import WeeklyEvolutionChart from "./components/charts/WeeklyEvolutionChart";
 import WeeklyStatsTable from "./components/tables/WeeklyStatsTable";
 import FailureAnalysisSection from "./components/failures/FailureAnalysisSection";
+import FloatingCommandShip from "./components/filters/FloatingCommandShip";
+import {
+  DEFAULT_PERIOD,
+  FailurePeriod,
+  periodShortLabel,
+  periodToQuery,
+} from "./components/failures/failureTheme";
 import styles from "./dashboard.module.css";
 
 const EMPTY_DASHBOARD: DashboardResponseDto = {
@@ -51,7 +64,10 @@ const EMPTY_FAILURES: FailureAnalysisDto = {
   uploadedAt: null,
   region: "REUNION",
   type: "RACC",
+  societe: null,
   semaines: [],
+  semainesDisponibles: [],
+  societesDisponibles: [],
   weekly: [],
   totalInterventions: 0,
   totalEchecs: 0,
@@ -59,6 +75,7 @@ const EMPTY_FAILURES: FailureAnalysisDto = {
   deltaPoints: null,
   porteurs: [],
   topCodes: [],
+  detailCodes: [],
 };
 
 export default function DashboardPage() {
@@ -71,7 +88,8 @@ export default function DashboardPage() {
     useState<DashboardResponseDto>(EMPTY_DASHBOARD);
 
   const [failures, setFailures] = useState<FailureAnalysisDto>(EMPTY_FAILURES);
-  const [failureWeeks, setFailureWeeks] = useState<number>(2);
+  const [failurePeriod, setFailurePeriod] = useState<FailurePeriod>(DEFAULT_PERIOD);
+  const [failureSociete, setFailureSociete] = useState<string | null>(null);
   const [isFailuresLoading, setIsFailuresLoading] = useState<boolean>(true);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -79,6 +97,29 @@ export default function DashboardPage() {
   const [showUploadZone, setShowUploadZone] = useState<boolean>(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] =
     useState<boolean>(false);
+
+  // Barre de filtres -> « vaisseau » flottant quand elle passe sous la navbar
+  const switcherRef = useRef<HTMLDivElement | null>(null);
+  const [shipVisible, setShipVisible] = useState<boolean>(false);
+  const { scrollYProgress: switcherExit } = useScroll({
+    target: switcherRef,
+    offset: ["start 120px", "end 90px"],
+  });
+  const switcherScale = useTransform(switcherExit, [0, 1], [1, 0.9]);
+  const switcherOpacity = useTransform(switcherExit, [0, 0.85, 1], [1, 0.35, 0]);
+
+  useEffect(() => {
+    const el = switcherRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setShipVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      },
+      { rootMargin: "-92px 0px 0px 0px", threshold: 0 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const loadBatches = useCallback(async () => {
     try {
@@ -130,7 +171,8 @@ export default function DashboardPage() {
         batchId: selectedBatchId,
         region,
         type,
-        weeks: failureWeeks,
+        societe: failureSociete,
+        ...periodToQuery(failurePeriod),
       });
       setFailures(data);
     } catch (err) {
@@ -142,7 +184,7 @@ export default function DashboardPage() {
     } finally {
       setIsFailuresLoading(false);
     }
-  }, [selectedBatchId, region, type, failureWeeks]);
+  }, [selectedBatchId, region, type, failurePeriod, failureSociete]);
 
   useEffect(() => {
     void loadFailures();
@@ -195,6 +237,7 @@ export default function DashboardPage() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className={styles.shell}>
       <DashboardBackground />
 
@@ -241,10 +284,28 @@ export default function DashboardPage() {
             )}
           </AnimatePresence>
 
-          {/* Switcher Territoire & Activité */}
-          <RegionTypeSwitcher
+          {/* Switcher Territoire & Activité (se transforme en vaisseau au scroll) */}
+          <motion.div
+            ref={switcherRef}
+            style={{ scale: switcherScale, opacity: switcherOpacity, transformOrigin: "50% 0%" }}
+          >
+            <RegionTypeSwitcher
+              region={region}
+              type={type}
+              onRegionChange={handleRegionChange}
+              onTypeChange={setType}
+            />
+          </motion.div>
+
+          <FloatingCommandShip
+            visible={shipVisible}
             region={region}
             type={type}
+            periodLabel={
+              failures.semaines.length > 0
+                ? periodShortLabel(failurePeriod, failures.semaines)
+                : undefined
+            }
             onRegionChange={handleRegionChange}
             onTypeChange={setType}
           />
@@ -288,15 +349,6 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              {/* Analyse des échecs : évolution, porteurs, top codes */}
-              <FailureAnalysisSection
-                data={failures}
-                type={type}
-                weeks={failureWeeks}
-                onWeeksChange={setFailureWeeks}
-                isLoading={isFailuresLoading}
-              />
-
               {/* Graphique Hebdomadaire 3D + Capture HD */}
               <WeeklyEvolutionChart
                 data={dashboard.weeklyEvolution}
@@ -305,6 +357,17 @@ export default function DashboardPage() {
                 region={region}
                 type={type}
                 semaineMax={dashboard.kpis.semaineMax}
+              />
+
+              {/* Analyse des échecs : évolution, porteurs, top codes */}
+              <FailureAnalysisSection
+                data={failures}
+                type={type}
+                period={failurePeriod}
+                onPeriodChange={setFailurePeriod}
+                societe={failureSociete}
+                onSocieteChange={setFailureSociete}
+                isLoading={isFailuresLoading}
               />
 
               {/* Matrice Chiffrée Interactive */}
@@ -318,5 +381,6 @@ export default function DashboardPage() {
         </main>
       </div>
     </div>
+    </MotionConfig>
   );
 }

@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/dashboard")
 @RequiredArgsConstructor
@@ -37,8 +39,10 @@ public class DashboardController {
             @RequestParam(required = false) Long batchId,
             @RequestParam(required = false) String region,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) Integer weeks
+            @RequestParam(required = false) Integer weeks,
+            @RequestParam(required = false) List<Integer> semaines,
+            @RequestParam(required = false) String societe
     ) {
-        return ResponseEntity.ok(failureAnalysisService.analyse(batchId, region, type, weeks));
+        return ResponseEntity.ok(failureAnalysisService.analyse(batchId, region, type, weeks, semaines, societe));
     }
 }

@@ -79,11 +79,28 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
         WHERE i.batch.id = :batchId
           AND (:region IS NULL OR i.region = :region)
           AND (:type IS NULL OR i.type = :type)
+          AND (:societe IS NULL OR i.societe = :societe)
           AND i.semaine IS NOT NULL
         GROUP BY i.semaine
         ORDER BY i.semaine ASC
     """)
     List<WeeklyFailureProjection> getWeeklyFailures(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type,
+            @Param("societe") String societe
+    );
+
+    @Query("""
+        SELECT DISTINCT i.societe
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.societe IS NOT NULL
+        ORDER BY i.societe ASC
+    """)
+    List<String> findDistinctSocietes(
             @Param("batchId") Long batchId,
             @Param("region") String region,
             @Param("type") String type
@@ -99,16 +116,17 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
         WHERE i.batch.id = :batchId
           AND (:region IS NULL OR i.region = :region)
           AND (:type IS NULL OR i.type = :type)
+          AND (:societe IS NULL OR i.societe = :societe)
           AND i.statut = 'ECHEC TERMINE'
-          AND i.semaine BETWEEN :fromSemaine AND :toSemaine
+          AND i.semaine IN :semaines
         GROUP BY i.semaine, i.motifEchec, i.echecNiveau1, i.echecNiveau2
     """)
     List<FailureCodeProjection> getFailureCodes(
             @Param("batchId") Long batchId,
             @Param("region") String region,
             @Param("type") String type,
-            @Param("fromSemaine") Integer fromSemaine,
-            @Param("toSemaine") Integer toSemaine
+            @Param("societe") String societe,
+            @Param("semaines") List<Integer> semaines
     );
 
     @Modifying

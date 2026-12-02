@@ -74,8 +74,7 @@
 }
 
 .emptyHero {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(18px);
+  background: rgba(255, 255, 255, 0.97);
   border: 1.5px dashed rgba(225, 29, 72, 0.32);
   border-radius: 24px;
   padding: 56px 24px;
