@@ -1,0 +1,1290 @@
+# Project: coprod
+_llm_extractor v3.0 · 2026-12-02 12:05 · 37 files · ~9,873 tokens_
+
+> **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
+
+## Overview
+**Stack:** Spring Boot 4.2.0, JPA/Hibernate, Lombok, PostgreSQL, Next.js 16, React 19, Three.js, TypeScript, Framer Motion
+**Files:** java 16, tsx 16, css 13, ts 4, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
+**Manifests:**
+- `coprod-backend/build.gradle` — deps: spring-boot-starter-data-jpa, spring-boot-starter-validation, fastexcel-reader, spring-boot-starter-webmvc, lombok, postgresql, lombok
+- `coprod-frontend/package.json` — scripts: dev=`next dev -p 1882` | build=`next build` | start=`next start -p 1882` | lint=`next lint` · deps: @types/three@0.187.0, framer-motion@14.14.0, lucide-react@1.85.0, next@16.4.6, react@19.3.0, react-dom@19.3.0, recharts@3.11.3, three@0.187.0 · devDeps: @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, typescript
+
+### API endpoints
+- **DashboardController**: GET /api/dashboard (getDashboard)
+- **ImportController**: POST /api/imports/upload (uploadExcel) · GET /api/imports (listImports) · DELETE /api/imports/{batchId} (deleteImport)
+
+### Front routes
+- pages: `/` · `/dashboard`
+
+### Data models
+ImportBatch
+
+## Structure
+```
+coprod/
+  .github/workflows/
+    ai-context-map.yml
+  coprod-backend/
+    gradle/wrapper/ (1 files omitted)
+    src/
+      main/
+        java/com/kyntus/coprod_backend/
+          config/
+            CorsConfig.java [sig]
+          controller/
+            DashboardController.java
+            ImportController.java [sig]
+          dto/
+            DashboardResponseDto.java
+            ImportResponseDto.java
+            KpiSummaryDto.java
+            WeeklyStatDto.java
+          entity/
+            ImportBatch.java
+            Intervention.java
+          exception/
+            GlobalExceptionHandler.java [sig]
+          repository/
+            ImportBatchRepository.java
+            InterventionRepository.java
+          service/
+            DashboardService.java [sig]
+            ExcelParserService.java [sig]
+          CoprodBackendApplication.java
+        resources/
+          application.properties
+      test/java/com/kyntus/coprod_backend/ (1 files omitted)
+    Dockerfile [omitted]
+    build.gradle [omitted]
+    pom.xml [omitted]
+    settings.gradle [omitted]
+  coprod-frontend/
+    app/
+      dashboard/
+        components/
+          backgrounds/
+            DashboardBackground.tsx [sig]
+            DashboardBackground.module.css [omitted]
+          cards/
+            KpiCard.tsx [sig]
+            KpiGrid.tsx [sig]
+            KpiCard.module.css [omitted]
+            KpiGrid.module.css [omitted]
+          charts/
+            exportChartSnapshot.ts [sig]
+            WeeklyEvolutionChart.module.css [omitted]
+            WeeklyEvolutionChart.tsx [omitted]
+          filters/
+            RegionTypeSwitcher.tsx [sig]
+            RegionTypeSwitcher.module.css [omitted]
+          layout/
+            Navbar.tsx [sig]
+            Sidebar.tsx [sig]
+            Navbar.module.css [omitted]
+            Sidebar.module.css [omitted]
+          tables/
+            WeeklyStatsTable.tsx [sig]
+            WeeklyStatsTable.module.css [omitted]
+          ui/animations/
+            AnimatedCounter.tsx [sig]
+            FadeIn.tsx [sig]
+            MagneticTiltCard.tsx [sig]
+            SlideUp.tsx [sig]
+            MagneticTiltCard.module.css [omitted]
+          upload/
+            ExcelUploadZone.tsx [sig]
+            ExcelUploadZone.module.css [omitted]
+        dashboard.module.css [omitted]
+        page.tsx [omitted]
+      layout.tsx
+      page.tsx
+      globals.css [omitted]
+      page.module.css [omitted]
+    services/
+      api.ts [sig]
+    types/
+      coprod.ts
+    README.md
+    eslint.config.mjs
+    next.config.ts
+    AGENTS.md [omitted]
+    Dockerfile [omitted]
+    package.json [omitted]
+    tsconfig.json [omitted]
+  AGENTS.md [omitted]
+  docker-compose.yaml [omitted]
+```
+
+## Files
+
+### .github/workflows/ai-context-map.yml
+```yaml
+name: Update AI Context Map
+
+on:
+  push:
+    paths-ignore:
+      - '.context/PROJECT_MAP.md'
+
+permissions:
+  contents: write
+
+jobs:
+  update-map:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regenerate .context/PROJECT_MAP.md
+        run: |
+          if [ ! -f "scripts/llm_extractor.py" ]; then exit 0; fi
+          mkdir -p .context
+          python - "skeleton" "15000" "scripts/llm_extractor.py" << 'PYEOF'
+          import re, subprocess, sys
+          from pathlib import Path
+
+          mode, max_tokens, excl = sys.argv[1], sys.argv[2], sys.argv[3]
+          out = Path(".context/PROJECT_MAP.md")
+          tmp = Path(".context/PROJECT_MAP.tmp.md")
+          cmd = [sys.executable, "scripts/llm_extractor.py", ".", "-m", mode, "-t", max_tokens, "-o", str(tmp)]
+          if excl:
+              cmd += ["--exclude", excl]
+          try:
+              res = subprocess.run(cmd)
+              if res.returncode == 0 and tmp.is_file():
+                  strip_ts = lambda s: re.sub(r"^_llm_extractor .*_$", "", s, count=1, flags=re.M)
+                  new_txt = tmp.read_text(encoding="utf-8", errors="ignore")
+                  old_txt = out.read_text(encoding="utf-8", errors="ignore") if out.is_file() else ""
+                  if strip_ts(new_txt) != strip_ts(old_txt):
+                      out.write_text(new_txt, encoding="utf-8", newline="\n")
+          finally:
+              tmp.unlink(missing_ok=True)
+          PYEOF
+      - name: Commit updated map
+        run: |
+          if [ -n "$(git status --porcelain .context/PROJECT_MAP.md)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .context/PROJECT_MAP.md
+            git commit -m "chore(ai): update PROJECT_MAP.md [skip ci]"
+            git push
+          fi
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/CoprodBackendApplication.java
+```java
+@SpringBootApplication
+public class CoprodBackendApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(CoprodBackendApplication.class, args);
+	}
+
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/config/CorsConfig.java · signatures only
+```java
+@Configuration
+public class CorsConfig {
+
+    @Value("${app.cors.allowed-origins:http://localhost:3000}")
+    private String allowedOrigins;
+
+    @Bean
+    public CorsFilter corsFilter() { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/controller/DashboardController.java
+```java
+@RestController
+@RequestMapping("/api/dashboard")
+@RequiredArgsConstructor
+public class DashboardController {
+
+    private final DashboardService dashboardService;
+
+    @GetMapping
+    public ResponseEntity<DashboardResponseDto> getDashboard(
+            @RequestParam(required = false) Long batchId,
+            @RequestParam(required = false) String region,
+            @RequestParam(required = false) String type
+    ) {
+        return ResponseEntity.ok(dashboardService.getDashboardStats(batchId, region, type));
+    }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/controller/ImportController.java · signatures only
+```java
+@RestController
+@RequestMapping("/api/imports")
+@RequiredArgsConstructor
+public class ImportController {
+
+    private final ExcelParserService excelParserService;
+
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ImportResponseDto> uploadExcel(@RequestParam("file") MultipartFile file) { … }
+
+    @GetMapping
+    public ResponseEntity<List<ImportResponseDto>> listImports() { … }
+
+    @DeleteMapping("/{batchId}")
+    public ResponseEntity<Object> deleteImport(@PathVariable Long batchId) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/DashboardResponseDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DashboardResponseDto {
+    private Long batchId;
+    private String fileName;
+    private LocalDateTime uploadedAt;
+    private String region;
+    private String type;
+    private KpiSummaryDto kpis;
+    private List<WeeklyStatDto> weeklyEvolution;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/ImportResponseDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ImportResponseDto {
+    private Long batchId;
+    private String fileName;
+    private Integer totalRowsInserted;
+    private Long processingTimeMs;
+    private LocalDateTime uploadedAt;
+    private String message;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/KpiSummaryDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class KpiSummaryDto {
+    private long volumeTotal;
+    private long volumeOk;
+    private double tauxMoyen;
+    private double volumeMoyenSemaine;
+    private long volumeMax;
+    private Integer semaineMax;
+    private Integer maxSemaine;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/WeeklyStatDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class WeeklyStatDto {
+    private Integer semaine;
+    private String label;
+    private long volumeTotal;
+    private long volumeOk;
+    private double taux;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/entity/ImportBatch.java
+```java
+@Entity
+@Table(name = "import_batches")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ImportBatch {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "file_name", nullable = false, length = 255)
+    private String fileName;
+
+    @Column(name = "total_rows", nullable = false)
+    private Integer totalRows;
+
+    @Column(name = "processing_time_ms", nullable = false)
+    private Long processingTimeMs;
+
+    @Column(name = "uploaded_at", nullable = false)
+    private LocalDateTime uploadedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.uploadedAt == null) {
+            this.uploadedAt = LocalDateTime.now();
+        }
+    }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/entity/Intervention.java
+```java
+@Entity
+@Table(
+        name = "interventions",
+        indexes = {
+                @Index(name = "idx_inter_batch_region_type", columnList = "batch_id, region, type"),
+                @Index(name = "idx_inter_batch_region_type_semaine", columnList = "batch_id, region, type, semaine"),
+                @Index(name = "idx_inter_statut", columnList = "statut")
+        }
+)
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Intervention {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "batch_id", nullable = false)
+    private ImportBatch batch;
+
+    @Column(name = "region", length = 50)
+    private String region;
+
+    @Column(name = "type", length = 50)
+    private String type;
+
+    @Column(name = "statut", length = 100)
+    private String statut;
+
+    @Column(name = "semaine")
+    private Integer semaine;
+
+    @Column(name = "num_inter", length = 50)
+    private String numInter;
+
+    @Column(name = "date_rdv")
+    private LocalDate dateRdv;
+
+    @Column(name = "societe", length = 100)
+    private String societe;
+
+    @Column(name = "motif_echec", length = 100)
+    private String motifEchec;
+
+    @Column(name = "echec_niveau_1", length = 150)
+    private String echecNiveau1;
+
+    @Column(name = "non_clos_pda", length = 20)
+    private String nonClosPda;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/exception/GlobalExceptionHandler.java · signatures only
+```java
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Object> handleBadRequest(IllegalArgumentException ex) { … }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Object> handleMaxSize(MaxUploadSizeExceededException ex) { … }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Object> handleGeneric(Exception ex) { … }
+
+    private ResponseEntity<Object> buildError(HttpStatus status, String message) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/repository/ImportBatchRepository.java
+```java
+@Repository
+public interface ImportBatchRepository extends JpaRepository<ImportBatch, Long> {
+
+    Optional<ImportBatch> findTopByOrderByUploadedAtDesc();
+
+    List<ImportBatch> findAllByOrderByUploadedAtDesc();
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/repository/InterventionRepository.java
+```java
+@Repository
+public interface InterventionRepository extends JpaRepository<Intervention, Long> {
+
+    interface GlobalAggregationProjection {
+        Long getVolumeTotal();
+        Long getVolumeOk();
+        Integer getMaxSemaine();
+    }
+
+    interface WeeklyAggregationProjection {
+        Integer getSemaine();
+        Long getVolumeTotal();
+        Long getVolumeOk();
+    }
+
+    @Query("""
+        SELECT COUNT(i.id) AS volumeTotal,
+               COALESCE(SUM(CASE WHEN i.statut = 'CLOTURE TERMINEE' THEN 1L ELSE 0L END), 0L) AS volumeOk,
+               MAX(i.semaine) AS maxSemaine
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+    """)
+    GlobalAggregationProjection getGlobalAggregation(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type
+    );
+
+    @Query("""
+        SELECT i.semaine AS semaine,
+               COUNT(i.id) AS volumeTotal,
+               COALESCE(SUM(CASE WHEN i.statut = 'CLOTURE TERMINEE' THEN 1L ELSE 0L END), 0L) AS volumeOk
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.semaine IS NOT NULL
+        GROUP BY i.semaine
+        ORDER BY i.semaine ASC
+    """)
+    List<WeeklyAggregationProjection> getWeeklyAggregation(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type
+    );
+
+    @Modifying
+    @Query("DELETE FROM Intervention i WHERE i.batch.id = :batchId")
+    void deleteByBatchId(@Param("batchId") Long batchId);
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/service/DashboardService.java · signatures only
+```java
+@Service
+@RequiredArgsConstructor
+public class DashboardService {
+
+    private final ImportBatchRepository importBatchRepository;
+    private final InterventionRepository interventionRepository;
+
+    @Transactional(readOnly = true)
+    public DashboardResponseDto getDashboardStats(Long batchId, String region, String type) { … }
+
+    private ImportBatch resolveBatch(Long batchId) { … }
+
+    private String normalizeFilter(String value) { … }
+
+    private double round1(double value) { … }
+
+    private DashboardResponseDto emptyDashboard(String region, String type) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/service/ExcelParserService.java · signatures only
+```java
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ExcelParserService {
+
+    private final ImportBatchRepository importBatchRepository;
+    private final InterventionRepository interventionRepository;
+    private final JdbcTemplate jdbcTemplate;
+
+    private static final int BATCH_SIZE = 2000;
+
+    private static final String INSERT_SQL = """
+        INSERT INTO interventions (
+            batch_id, region, type, statut, semaine,
+            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, non_clos_pda
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """;
+
+    private static final DateTimeFormatter[] DATE_FORMATTERS = new DateTimeFormatter[]{
+            DateTimeFormatter.ISO_LOCAL_DATE,
+            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+            DateTimeFormatter.ofPattern("d/M/yyyy"),
+            DateTimeFormatter.ofPattern("yyyy/MM/dd")
+    };
+
+    @Transactional
+    public ImportResponseDto importExcelFile(MultipartFile file) { … }
+
+    @Transactional(readOnly = true)
+    public List<ImportResponseDto> getAllBatches() { … }
+
+    @Transactional
+    public void deleteBatch(Long batchId) { … }
+
+    private void flushBatch(List<Object[]> batchArgs) { … }
+
+    private void validateFile(MultipartFile file) { … }
+
+    private void mapHeaders(Row headerRow, Map<String, Integer> colIndexMap) { … }
+
+    private void validateRequiredColumns(Map<String, Integer> colIndexMap) { … }
+
+    private String getStringCell(Row row, int colIdx) { … }
+
+    private Integer getIntegerCell(Row row, int colIdx) { … }
+
+    private LocalDate getDateCell(Row row, int colIdx) { … }
+
+    private String normalizeUpper(String input) { … }
+
+    private String truncate(String val, int maxLen) { … }
+}
+```
+
+### coprod-backend/src/main/resources/application.properties
+```properties
+server.port=7269
+spring.application.name=coprod-backend
+
+server.compression.enabled=true
+server.compression.mime-types=application/json,application/xml,text/html,text/plain
+server.compression.min-response-size=1024
+
+spring.datasource.url=jdbc:postgresql://localhost:5432/coprod_db?reWriteBatchedInserts=true
+spring.datasource.username=postgres
+spring.datasource.password=***
+spring.datasource.driver-class-name=org.postgresql.Driver
+
+spring.datasource.hikari.maximum-pool-size=15
+spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.idle-timeout=300000
+spring.datasource.hikari.connection-timeout=30000
+
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.open-in-view=false
+spring.jpa.show-sql=false
+spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
+spring.jpa.properties.hibernate.jdbc.batch_size=1000
+spring.jpa.properties.hibernate.order_inserts=true
+spring.jpa.properties.hibernate.order_updates=true
+
+spring.servlet.multipart.enabled=true
+spring.servlet.multipart.max-file-size=100MB
+spring.servlet.multipart.max-request-size=100MB
+spring.servlet.multipart.file-size-threshold=5MB
+
+app.cors.allowed-origins=http://localhost:1882
+```
+
+### coprod-frontend/README.md
+````md
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+
+## Getting Started
+
+First, run the development server:
+
+```bash
+npm run dev
+# or
+yarn dev
+# or
+pnpm dev
+# or
+bun dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## Learn More
+
+To learn more about Next.js, take a look at the following resources:
+
+- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+
+You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+
+## Deploy on Vercel
+
+The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+
+Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+````
+
+### coprod-frontend/eslint.config.mjs
+```js
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
+
+const eslintConfig = defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+  ]),
+]);
+
+export default eslintConfig;
+```
+
+### coprod-frontend/next.config.ts
+```ts
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+};
+
+export default nextConfig;
+```
+
+### coprod-frontend/app/layout.tsx
+```tsx
+import type { Metadata } from "next";
+import {
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Space_Grotesk,
+} from "next/font/google";
+import "./globals.css";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "COPROD 2080 — Telemetry RACC & SAV | ATS Kyntus",
+  description:
+    "Interface futuriste de pilotage temps réel des indicateurs RACC et SAV — Réunion & Mayotte",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="fr"
+      className={`${jakarta.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
+    >
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+### coprod-frontend/app/page.tsx
+```tsx
+import { redirect } from "next/navigation";
+
+export default function HomePage() {
+  redirect("/dashboard");
+}
+```
+
+### coprod-frontend/app/dashboard/components/backgrounds/DashboardBackground.tsx · signatures only
+```tsx
+"use client";
+
+import styles from "./DashboardBackground.module.css";
+
+export default function DashboardBackground() { … }
+```
+
+### coprod-frontend/app/dashboard/components/cards/KpiCard.tsx · signatures only
+```tsx
+"use client";
+
+import { ReactNode } from "react";
+import { motion } from "framer-motion";
+import AnimatedCounter from "../ui/animations/AnimatedCounter";
+import styles from "./KpiCard.module.css";
+
+export type KpiAccent = "crimson" | "emerald" | "amber" | "cobalt" | "violet";
+
+interface KpiCardProps {
+  title: string;
+  value: number;
+  decimals?: number;
+  suffix?: string;
+  subtitle: string;
+  accent: KpiAccent;
+  icon: ReactNode;
+  delay?: number;
+}
+
+export default function KpiCard({
+  title,
+  value,
+  decimals = 0,
+  suffix = "",
+  subtitle,
+  accent,
+  icon,
+  delay = 0,
+}: KpiCardProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/cards/KpiGrid.tsx · signatures only
+```tsx
+"use client";
+
+import { Check, Percent, Sigma, Star, TrendingUp } from "lucide-react";
+import { KpiSummaryDto, TypeFilter } from "@/types/coprod";
+import KpiCard from "./KpiCard";
+import styles from "./KpiGrid.module.css";
+
+interface KpiGridProps {
+  kpis?: KpiSummaryDto | null;
+  type: TypeFilter;
+}
+
+const DEFAULT_KPIS: KpiSummaryDto = {
+  volumeTotal: 0,
+  volumeOk: 0,
+  tauxMoyen: 0,
+  volumeMoyenSemaine: 0,
+  volumeMax: 0,
+  semaineMax: null,
+  maxSemaine: null,
+};
+
+export default function KpiGrid({ kpis, type }: KpiGridProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/charts/exportChartSnapshot.ts · signatures only
+```ts
+import {
+  KpiSummaryDto,
+  RegionFilter,
+  TypeFilter,
+  WeeklyStatDto,
+} from "@/types/coprod";
+
+export interface ExportChartOptions {
+  data: WeeklyStatDto[];
+  kpis: KpiSummaryDto;
+  region: RegionFilter;
+  type: TypeFilter;
+  fileName: string | null;
+}
+
+export type ExportResultStatus = "saved" | "downloaded" | "cancelled";
+
+interface SaveFilePickerHandle {
+  createWritable: () => Promise<{
+    write: (data: Blob) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+}
+
+interface WindowWithSavePicker {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    types?: Array<{
+      description: string;
+      accept: Record<string, string[]>;
+    }>;
+  }) => Promise<SaveFilePickerHandle>;
+}
+
+export function computeNiceVolumeMax(
+  rawMax: number,
+  headroomFactor = 1.15
+): number { … }
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) { … }
+
+function drawTopRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) { … }
+
+type KpiIconType = "sigma" | "check" | "percent" | "trend" | "star";
+
+function drawKpiVectorIcon(
+  ctx: CanvasRenderingContext2D,
+  type: KpiIconType,
+  cx: number,
+  cy: number
+) { … }
+
+function formatNum(n: number): string { … }
+
+function formatPct(n: number): string { … }
+
+function traceExactSpline(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<{ x: number; y: number }>,
+  minY: number,
+  maxY: number
+) { … }
+
+export async function exportDetailedChartImage(
+  options: ExportChartOptions
+): Promise<ExportResultStatus> { … }
+```
+
+### coprod-frontend/app/dashboard/components/filters/RegionTypeSwitcher.tsx · signatures only
+```tsx
+"use client";
+
+import { motion } from "framer-motion";
+import { Activity, Compass, Layers, MapPin, Wrench } from "lucide-react";
+import { RegionFilter, TypeFilter } from "@/types/coprod";
+import styles from "./RegionTypeSwitcher.module.css";
+
+interface RegionTypeSwitcherProps {
+  region: RegionFilter;
+  type: TypeFilter;
+  onRegionChange: (region: RegionFilter) => void;
+  onTypeChange: (type: TypeFilter) => void;
+}
+
+const REGIONS: Array<{
+  value: RegionFilter;
+  label: string;
+  code: string;
+  variant: "crimson" | "amber";
+}> = [
+  { value: "REUNION", label: "LA RÉUNION", code: "974", variant: "crimson" },
+  { value: "MAYOTTE", label: "MAYOTTE", code: "976", variant: "amber" },
+];
+
+const TYPES: Array<{
+  value: TypeFilter;
+  label: string;
+  variant: "crimson" | "emerald" | "obsidian";
+  icon: typeof Activity;
+}> = [
+  { value: "RACC", label: "RACC", variant: "crimson", icon: Activity },
+  { value: "SAV", label: "SAV", variant: "emerald", icon: Wrench },
+  { value: "ALL", label: "TOUT", variant: "obsidian", icon: Layers },
+];
+
+export default function RegionTypeSwitcher({
+  region,
+  type,
+  onRegionChange,
+  onTypeChange,
+}: RegionTypeSwitcherProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/layout/Navbar.tsx · signatures only
+```tsx
+"use client";
+
+import {
+  CalendarClock,
+  FileSpreadsheet,
+  Menu,
+  RefreshCw,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import styles from "./Navbar.module.css";
+
+interface NavbarProps {
+  activeFileName: string | null;
+  uploadedAt: string | null;
+  isLoading: boolean;
+  showUploadZone: boolean;
+  onToggleUpload: () => void;
+  onRefresh: () => void;
+  onToggleMobileSidebar: () => void;
+}
+
+export default function Navbar({
+  activeFileName,
+  uploadedAt,
+  isLoading,
+  showUploadZone,
+  onToggleUpload,
+  onRefresh,
+  onToggleMobileSidebar,
+}: NavbarProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/layout/Sidebar.tsx · signatures only
+```tsx
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import {
+  Activity,
+  ArrowUpRight,
+  ChevronRight,
+  Database,
+  FileSpreadsheet,
+  Layers,
+  MapPin,
+  Pin,
+  PinOff,
+  Radio,
+  Trash2,
+  Wrench,
+  X,
+  Zap,
+} from "lucide-react";
+import { ImportResponseDto, RegionFilter, TypeFilter } from "@/types/coprod";
+import styles from "./Sidebar.module.css";
+
+interface SidebarProps {
+  region: RegionFilter;
+  type: TypeFilter;
+  batches: ImportResponseDto[];
+  selectedBatchId: number | null;
+  isOpenMobile: boolean;
+  onCloseMobile: () => void;
+  onSelectPreset: (region: RegionFilter, type: TypeFilter) => void;
+  onSelectBatch: (batchId: number) => void;
+  onDeleteBatch: (batchId: number) => void;
+}
+
+interface PresetItem {
+  id: string;
+  label: string;
+  sublabel: string;
+  tag: string;
+  tagVariant: "crimson" | "emerald" | "amber";
+  region: RegionFilter;
+  type: TypeFilter;
+  icon: typeof Activity;
+}
+
+const PRESETS: PresetItem[] = [
+  {
+    id: "REUNION-RACC",
+    label: "Réunion · RACC",
+    sublabel: "Raccordement FTTH 974",
+    tag: "RACC",
+    tagVariant: "crimson",
+    region: "REUNION",
+    type: "RACC",
+    icon: Activity,
+  },
+  {
+    id: "REUNION-SAV",
+    label: "Réunion · SAV",
+    sublabel: "Maintenance réseau 974",
+    tag: "SAV",
+    tagVariant: "emerald",
+    region: "REUNION",
+    type: "SAV",
+    icon: Wrench,
+  },
+  {
+    id: "MAYOTTE-ALL",
+    label: "Mayotte · Global",
+    sublabel: "Supervision secteur 976",
+    tag: "976",
+    tagVariant: "amber",
+    region: "MAYOTTE",
+    type: "ALL",
+    icon: MapPin,
+  },
+];
+
+export default function Sidebar({
+  region,
+  type,
+  batches,
+  selectedBatchId,
+  isOpenMobile,
+  onCloseMobile,
+  onSelectPreset,
+  onSelectBatch,
+  onDeleteBatch,
+}: SidebarProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/tables/WeeklyStatsTable.tsx · signatures only
+```tsx
+"use client";
+
+import { useMemo, useState } from "react";
+import { ArrowUpDown, Search, Star, Table2 } from "lucide-react";
+import { TypeFilter, WeeklyStatDto } from "@/types/coprod";
+import SlideUp from "../ui/animations/SlideUp";
+import styles from "./WeeklyStatsTable.module.css";
+
+interface WeeklyStatsTableProps {
+  data: WeeklyStatDto[];
+  semaineMax: number | null;
+  type: TypeFilter;
+}
+
+type SortField = "semaine" | "volumeTotal" | "volumeOk" | "taux";
+
+export default function WeeklyStatsTable({
+  data,
+  semaineMax,
+  type,
+}: WeeklyStatsTableProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/animations/AnimatedCounter.tsx · signatures only
+```tsx
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+interface AnimatedCounterProps {
+  value: number;
+  decimals?: number;
+  suffix?: string;
+  durationMs?: number;
+}
+
+export default function AnimatedCounter({
+  value,
+  decimals = 0,
+  suffix = "",
+  durationMs = 750,
+}: AnimatedCounterProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/animations/FadeIn.tsx · signatures only
+```tsx
+"use client";
+
+import { motion } from "framer-motion";
+import { ReactNode } from "react";
+
+interface FadeInProps {
+  children: ReactNode;
+  delay?: number;
+  duration?: number;
+  className?: string;
+}
+
+export default function FadeIn({
+  children,
+  delay = 0,
+  duration = 0.3,
+  className,
+}: FadeInProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/animations/MagneticTiltCard.tsx · signatures only
+```tsx
+"use client";
+
+import { MouseEvent, ReactNode, useRef } from "react";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import styles from "./MagneticTiltCard.module.css";
+
+interface MagneticTiltCardProps {
+  children: ReactNode;
+  className?: string;
+  maxTilt?: number;
+  delay?: number;
+  spotlightColor?: string;
+}
+
+export default function MagneticTiltCard({
+  children,
+  className = "",
+  maxTilt = 7,
+  delay = 0,
+  spotlightColor = "rgba(225, 29, 72, 0.14)",
+}: MagneticTiltCardProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/animations/SlideUp.tsx · signatures only
+```tsx
+"use client";
+
+import { motion } from "framer-motion";
+import { ReactNode } from "react";
+
+interface SlideUpProps {
+  children: ReactNode;
+  delay?: number;
+  duration?: number;
+  offset?: number;
+  className?: string;
+}
+
+export default function SlideUp({
+  children,
+  delay = 0,
+  duration = 0.35,
+  offset = 14,
+  className,
+}: SlideUpProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/upload/ExcelUploadZone.tsx · signatures only
+```tsx
+"use client";
+
+import { useRef, useState, DragEvent, ChangeEvent } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileSpreadsheet,
+  Loader2,
+  ScanLine,
+  UploadCloud,
+  Zap,
+} from "lucide-react";
+import { uploadExcelFile } from "@/services/api";
+import { ImportResponseDto } from "@/types/coprod";
+import styles from "./ExcelUploadZone.module.css";
+
+interface ExcelUploadZoneProps {
+  onUploadSuccess: (result: ImportResponseDto) => void;
+}
+
+export default function ExcelUploadZone({
+  onUploadSuccess,
+}: ExcelUploadZoneProps) { … }
+```
+
+### coprod-frontend/services/api.ts · signatures only
+```ts
+import {
+  ApiErrorResponse,
+  DashboardResponseDto,
+  ImportResponseDto,
+  RegionFilter,
+  TypeFilter,
+} from "@/types/coprod";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:7269/api";
+
+async function parseResponse<T>(response: Response): Promise<T> { … }
+
+export async function uploadExcelFile(file: File): Promise<ImportResponseDto> { … }
+
+export async function getImportBatches(): Promise<ImportResponseDto[]> { … }
+
+export async function deleteImportBatch(batchId: number): Promise<{ … }> {
+  const response = await fetch(`${API_BASE_URL}/imports/${batchId}`, {
+    method: "DELETE",
+  });
+
+  return parseResponse<{ message: string }>(response);
+}
+
+export async function getDashboardStats(params: {
+  batchId?: number | null;
+  region: RegionFilter;
+  type?: TypeFilter;
+}): Promise<DashboardResponseDto> { … }
+```
+
+### coprod-frontend/types/coprod.ts
+```ts
+export type RegionFilter = "REUNION" | "MAYOTTE";
+export type TypeFilter = "RACC" | "SAV" | "ALL";
+
+export interface ImportResponseDto {
+  batchId: number;
+  fileName: string;
+  totalRowsInserted: number;
+  processingTimeMs: number;
+  uploadedAt: string;
+  message: string;
+}
+
+export interface KpiSummaryDto {
+  volumeTotal: number;
+  volumeOk: number;
+  tauxMoyen: number;
+  volumeMoyenSemaine: number;
+  volumeMax: number;
+  semaineMax: number | null;
+  maxSemaine: number | null;
+}
+
+export interface WeeklyStatDto {
+  semaine: number;
+  label: string;
+  volumeTotal: number;
+  volumeOk: number;
+  taux: number;
+}
+
+export interface DashboardResponseDto {
+  batchId: number | null;
+  fileName: string | null;
+  uploadedAt: string | null;
+  region: string;
+  type: string;
+  kpis: KpiSummaryDto;
+  weeklyEvolution: WeeklyStatDto[];
+}
+
+export interface ApiErrorResponse {
+  timestamp?: string;
+  status?: number;
+  error?: string;
+  message?: string;
+}
+```
+## Not included
+- omitted (budget): 27 files — see `[omitted]` in Structure
