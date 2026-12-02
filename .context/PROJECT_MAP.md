@@ -1,11 +1,11 @@
 # Project: coprod
-_llm_extractor v3.0 · 2026-12-02 11:21 · 43 files · ~12,344 tokens_
+_llm_extractor v3.0 · 2026-12-02 12:23 · 43 files · ~12,825 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Spring Boot 4.2.0, JPA/Hibernate, Lombok, PostgreSQL, Next.js 16, React 19, Three.js, TypeScript, Framer Motion
-**Files:** java 23, tsx 17, css 14, ts 5, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
+**Files:** java 23, tsx 18, css 15, ts 5, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
 **Manifests:**
 - `coprod-backend/build.gradle` — deps: spring-boot-starter-data-jpa, spring-boot-starter-validation, fastexcel-reader, spring-boot-starter-webmvc, lombok, postgresql, lombok
 - `coprod-frontend/package.json` — scripts: dev=`next dev -p 1882` | build=`next build` | start=`next start -p 1882` | lint=`next lint` · deps: @types/three@0.187.0, framer-motion@14.14.0, lucide-react@1.85.0, next@16.4.6, react@19.3.0, react-dom@19.3.0, recharts@3.11.3, three@0.187.0 · devDeps: @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, typescript
@@ -84,13 +84,15 @@ coprod/
             FailureAnalysis.module.css [omitted]
             FailureAnalysisSection.tsx [omitted]
           filters/
+            FloatingCommandShip.tsx [sig]
             RegionTypeSwitcher.tsx [sig]
+            FloatingCommandShip.module.css [omitted]
             RegionTypeSwitcher.module.css [omitted]
           layout/
             Navbar.tsx [sig]
-            Sidebar.tsx [sig]
             Navbar.module.css [omitted]
             Sidebar.module.css [omitted]
+            Sidebar.tsx [omitted]
           tables/
             WeeklyStatsTable.tsx [sig]
             WeeklyStatsTable.module.css [omitted]
@@ -232,9 +234,11 @@ public class DashboardController {
             @RequestParam(required = false) Long batchId,
             @RequestParam(required = false) String region,
             @RequestParam(required = false) String type,
-            @RequestParam(required = false) Integer weeks
+            @RequestParam(required = false) Integer weeks,
+            @RequestParam(required = false) List<Integer> semaines,
+            @RequestParam(required = false) String societe
     ) {
-        return ResponseEntity.ok(failureAnalysisService.analyse(batchId, region, type, weeks));
+        return ResponseEntity.ok(failureAnalysisService.analyse(batchId, region, type, weeks, semaines, societe));
     }
 }
 ```
@@ -338,7 +342,10 @@ public class FailureAnalysisDto {
     private LocalDateTime uploadedAt;
     private String region;
     private String type;
+    private String societe;
     private List<Integer> semaines;
+    private List<Integer> semainesDisponibles;
+    private List<String> societesDisponibles;
     private List<WeeklyFailureDto> weekly;
     private long totalInterventions;
     private long totalEchecs;
@@ -346,6 +353,7 @@ public class FailureAnalysisDto {
     private Double deltaPoints;
     private List<PorteurStatDto> porteurs;
     private List<FailureCodeStatDto> topCodes;
+    private List<FailureCodeStatDto> detailCodes;
 }
 ```
 
@@ -644,11 +652,28 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
         WHERE i.batch.id = :batchId
           AND (:region IS NULL OR i.region = :region)
           AND (:type IS NULL OR i.type = :type)
+          AND (:societe IS NULL OR i.societe = :societe)
           AND i.semaine IS NOT NULL
         GROUP BY i.semaine
         ORDER BY i.semaine ASC
     """)
     List<WeeklyFailureProjection> getWeeklyFailures(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type,
+            @Param("societe") String societe
+    );
+
+    @Query("""
+        SELECT DISTINCT i.societe
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND i.societe IS NOT NULL
+        ORDER BY i.societe ASC
+    """)
+    List<String> findDistinctSocietes(
             @Param("batchId") Long batchId,
             @Param("region") String region,
             @Param("type") String type
@@ -664,16 +689,17 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
         WHERE i.batch.id = :batchId
           AND (:region IS NULL OR i.region = :region)
           AND (:type IS NULL OR i.type = :type)
+          AND (:societe IS NULL OR i.societe = :societe)
           AND i.statut = 'ECHEC TERMINE'
-          AND i.semaine BETWEEN :fromSemaine AND :toSemaine
+          AND i.semaine IN :semaines
         GROUP BY i.semaine, i.motifEchec, i.echecNiveau1, i.echecNiveau2
     """)
     List<FailureCodeProjection> getFailureCodes(
             @Param("batchId") Long batchId,
             @Param("region") String region,
             @Param("type") String type,
-            @Param("fromSemaine") Integer fromSemaine,
-            @Param("toSemaine") Integer toSemaine
+            @Param("societe") String societe,
+            @Param("semaines") List<Integer> semaines
     );
 
     @Modifying
@@ -767,18 +793,19 @@ public class ExcelParserService {
 public class FailureAnalysisService {
 
     public static final int DEFAULT_WEEKS = 2;
-    private static final int MAX_WEEKS = 12;
+    private static final int MAX_WEEKS = 53;
     private static final int TOP_CODES = 9;
 
     private final ImportBatchRepository importBatchRepository;
     private final InterventionRepository interventionRepository;
 
     @Transactional(readOnly = true)
-    public FailureAnalysisDto analyse(Long batchId, String region, String type, Integer weeks) { … }
+    public FailureAnalysisDto analyse(Long batchId, String region, String type, Integer weeks,
+                                      List<Integer> semainesDemandees, String societe) { … }
 
     private ImportBatch resolveBatch(Long batchId) { … }
 
-    private FailureAnalysisDto empty(String region, String type) { … }
+    private FailureAnalysisDto empty(String region, String type, String societe) { … }
 
     private static String cleanLibelle(String raw) { … }
 
@@ -1095,6 +1122,79 @@ export interface Insight {
 }
 
 export function buildInsights(data: FailureAnalysisDto): Insight[] { … }
+
+export type FailurePeriod =
+  | { mode: "last"; n: number }
+  | { mode: "all" }
+  | { mode: "custom"; semaines: number[] };
+
+export const DEFAULT_PERIOD: FailurePeriod = { mode: "last", n: 2 };
+
+export const PERIOD_PRESETS: { key: string; label: string; period: FailurePeriod }[] = [
+  { key: "last-2", label: "2 sem.", period: { mode: "last", n: 2 } },
+  { key: "last-4", label: "4 sem.", period: { mode: "last", n: 4 } },
+  { key: "last-8", label: "8 sem.", period: { mode: "last", n: 8 } },
+  { key: "all", label: "Tout", period: { mode: "all" } },
+];
+
+export const periodKey = (p: FailurePeriod) =>
+  p.mode === "last" ? `last-${p.n}` : p.mode === "all" ? "all" : "custom";
+
+export function selectedWeeksFor(period: FailurePeriod, available: number[]): number[] { … }
+
+export function periodToQuery(period: FailurePeriod): { weeks?: number; semaines?: number[] } {
+  if (period.mode === "all") return { weeks: 53 };
+  if (period.mode === "last") return { weeks: period.n };
+  return { semaines: [...period.semaines].sort((a, b) => a - b) };
+}
+
+export function periodShortLabel(period: FailurePeriod, semaines: number[]): string { … }
+```
+
+### coprod-frontend/app/dashboard/components/filters/FloatingCommandShip.tsx · signatures only
+```tsx
+"use client";
+
+import {
+  AnimatePresence,
+  motion,
+  useScroll,
+  useSpring,
+  useTransform,
+  useVelocity,
+} from "framer-motion";
+import { ArrowUp, Rocket } from "lucide-react";
+import { RegionFilter, TypeFilter } from "@/types/coprod";
+import styles from "./FloatingCommandShip.module.css";
+
+interface FloatingCommandShipProps {
+  visible: boolean;
+  region: RegionFilter;
+  type: TypeFilter;
+  periodLabel?: string;
+  onRegionChange: (region: RegionFilter) => void;
+  onTypeChange: (type: TypeFilter) => void;
+}
+
+const REGIONS: Array<{ value: RegionFilter; code: string; label: string }> = [
+  { value: "REUNION", code: "974", label: "La Réunion" },
+  { value: "MAYOTTE", code: "976", label: "Mayotte" },
+];
+
+const TYPES: Array<{ value: TypeFilter; label: string }> = [
+  { value: "RACC", label: "RACC" },
+  { value: "SAV", label: "SAV" },
+  { value: "ALL", label: "TOUT" },
+];
+
+export default function FloatingCommandShip({
+  visible,
+  region,
+  type,
+  periodLabel,
+  onRegionChange,
+  onTypeChange,
+}: FloatingCommandShipProps) { … }
 ```
 
 ### coprod-frontend/app/dashboard/components/filters/RegionTypeSwitcher.tsx · signatures only
@@ -1175,100 +1275,6 @@ export default function Navbar({
   onRefresh,
   onToggleMobileSidebar,
 }: NavbarProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/layout/Sidebar.tsx · signatures only
-```tsx
-"use client";
-
-import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import {
-  Activity,
-  ArrowUpRight,
-  ChevronRight,
-  Database,
-  FileSpreadsheet,
-  Layers,
-  MapPin,
-  Pin,
-  PinOff,
-  Radio,
-  Trash2,
-  Wrench,
-  X,
-  Zap,
-} from "lucide-react";
-import { ImportResponseDto, RegionFilter, TypeFilter } from "@/types/coprod";
-import styles from "./Sidebar.module.css";
-
-interface SidebarProps {
-  region: RegionFilter;
-  type: TypeFilter;
-  batches: ImportResponseDto[];
-  selectedBatchId: number | null;
-  isOpenMobile: boolean;
-  onCloseMobile: () => void;
-  onSelectPreset: (region: RegionFilter, type: TypeFilter) => void;
-  onSelectBatch: (batchId: number) => void;
-  onDeleteBatch: (batchId: number) => void;
-}
-
-interface PresetItem {
-  id: string;
-  label: string;
-  sublabel: string;
-  tag: string;
-  tagVariant: "crimson" | "emerald" | "amber";
-  region: RegionFilter;
-  type: TypeFilter;
-  icon: typeof Activity;
-}
-
-const PRESETS: PresetItem[] = [
-  {
-    id: "REUNION-RACC",
-    label: "Réunion · RACC",
-    sublabel: "Raccordement FTTH 974",
-    tag: "RACC",
-    tagVariant: "crimson",
-    region: "REUNION",
-    type: "RACC",
-    icon: Activity,
-  },
-  {
-    id: "REUNION-SAV",
-    label: "Réunion · SAV",
-    sublabel: "Maintenance réseau 974",
-    tag: "SAV",
-    tagVariant: "emerald",
-    region: "REUNION",
-    type: "SAV",
-    icon: Wrench,
-  },
-  {
-    id: "MAYOTTE-ALL",
-    label: "Mayotte · Global",
-    sublabel: "Supervision secteur 976",
-    tag: "976",
-    tagVariant: "amber",
-    region: "MAYOTTE",
-    type: "ALL",
-    icon: MapPin,
-  },
-];
-
-export default function Sidebar({
-  region,
-  type,
-  batches,
-  selectedBatchId,
-  isOpenMobile,
-  onCloseMobile,
-  onSelectPreset,
-  onSelectBatch,
-  onDeleteBatch,
-}: SidebarProps) { … }
 ```
 
 ### coprod-frontend/app/dashboard/components/tables/WeeklyStatsTable.tsx · signatures only
@@ -1454,6 +1460,8 @@ export async function getFailureAnalysis(params: {
   region: RegionFilter;
   type?: TypeFilter;
   weeks?: number;
+  semaines?: number[];
+  societe?: string | null;
 }): Promise<FailureAnalysisDto> { … }
 ```
 
@@ -1540,7 +1548,10 @@ export interface FailureAnalysisDto {
   uploadedAt: string | null;
   region: string;
   type: string;
+  societe: string | null;
   semaines: number[];
+  semainesDisponibles: number[];
+  societesDisponibles: string[];
   weekly: WeeklyFailureDto[];
   totalInterventions: number;
   totalEchecs: number;
@@ -1548,7 +1559,8 @@ export interface FailureAnalysisDto {
   deltaPoints: number | null;
   porteurs: PorteurStatDto[];
   topCodes: FailureCodeStatDto[];
+  detailCodes: FailureCodeStatDto[];
 }
 ```
 ## Not included
-- omitted (budget): 31 files — see `[omitted]` in Structure
+- omitted (budget): 33 files — see `[omitted]` in Structure
