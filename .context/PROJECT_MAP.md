@@ -1,14 +1,14 @@
 # Project: coprod
-_llm_extractor v3.0 · 2026-12-02 12:23 · 43 files · ~12,825 tokens_
+_llm_extractor v3.0 · 2026-12-02 13:04 · 45 files · ~13,186 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Spring Boot 4.2.0, JPA/Hibernate, Lombok, PostgreSQL, Next.js 16, React 19, Three.js, TypeScript, Framer Motion
-**Files:** java 23, tsx 18, css 15, ts 5, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
+**Files:** java 23, tsx 19, css 16, ts 7, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
 **Manifests:**
 - `coprod-backend/build.gradle` — deps: spring-boot-starter-data-jpa, spring-boot-starter-validation, fastexcel-reader, spring-boot-starter-webmvc, lombok, postgresql, lombok
-- `coprod-frontend/package.json` — scripts: dev=`next dev -p 1882` | build=`next build` | start=`next start -p 1882` | lint=`next lint` · deps: @types/three@0.187.0, framer-motion@14.14.0, lucide-react@1.85.0, next@16.4.6, react@19.3.0, react-dom@19.3.0, recharts@3.11.3, three@0.187.0 · devDeps: @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, typescript
+- `coprod-frontend/package.json` — scripts: dev=`next dev -p 1882` | build=`next build` | start=`next start -p 1882` | lint=`next lint` · deps: @types/three@0.187.0, framer-motion@14.14.0, html-to-image@1.11.13, lucide-react@1.85.0, next@16.4.6, react@19.3.0, react-dom@19.3.0, recharts@3.11.3, three@0.187.0 · devDeps: @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, typescript
 
 ### API endpoints
 - **DashboardController**: GET /api/dashboard (getDashboard) · GET /api/dashboard/echecs (getFailureAnalysis)
@@ -71,7 +71,7 @@ coprod/
       dashboard/
         components/
           backgrounds/
-            DashboardBackground.tsx [sig]
+            DashboardBackground.tsx
             DashboardBackground.module.css [omitted]
           cards/
             KpiCard.tsx [sig]
@@ -84,10 +84,10 @@ coprod/
             FailureAnalysis.module.css [omitted]
             FailureAnalysisSection.tsx [omitted]
           filters/
-            FloatingCommandShip.tsx [sig]
             RegionTypeSwitcher.tsx [sig]
-            FloatingCommandShip.module.css [omitted]
             RegionTypeSwitcher.module.css [omitted]
+            RocketDock.module.css [omitted]
+            RocketDock.tsx [omitted]
           layout/
             Navbar.tsx [sig]
             Navbar.module.css [omitted]
@@ -96,12 +96,18 @@ coprod/
           tables/
             WeeklyStatsTable.tsx [sig]
             WeeklyStatsTable.module.css [omitted]
-          ui/animations/
-            AnimatedCounter.tsx [sig]
-            FadeIn.tsx [sig]
-            MagneticTiltCard.tsx [sig]
-            SlideUp.tsx [sig]
-            MagneticTiltCard.module.css [omitted]
+          ui/
+            animations/
+              AnimatedCounter.tsx [sig]
+              FadeIn.tsx [sig]
+              MagneticTiltCard.tsx [sig]
+              SlideUp.tsx [sig]
+              MagneticTiltCard.module.css [omitted]
+            capture/
+              CaptureButton.tsx [sig]
+              captureElement.ts [sig]
+              saveImage.ts [sig]
+              CaptureButton.module.css [omitted]
           upload/
             ExcelUploadZone.tsx [sig]
             ExcelUploadZone.module.css [omitted]
@@ -993,13 +999,15 @@ export default function HomePage() {
 }
 ```
 
-### coprod-frontend/app/dashboard/components/backgrounds/DashboardBackground.tsx · signatures only
+### coprod-frontend/app/dashboard/components/backgrounds/DashboardBackground.tsx
 ```tsx
 "use client";
 
 import styles from "./DashboardBackground.module.css";
 
-export default function DashboardBackground() { … }
+export default function DashboardBackground() {
+  return <div className={styles.stage} aria-hidden="true" />;
+}
 ```
 
 ### coprod-frontend/app/dashboard/components/cards/KpiCard.tsx · signatures only
@@ -1151,52 +1159,6 @@ export function periodToQuery(period: FailurePeriod): { weeks?: number; semaines
 export function periodShortLabel(period: FailurePeriod, semaines: number[]): string { … }
 ```
 
-### coprod-frontend/app/dashboard/components/filters/FloatingCommandShip.tsx · signatures only
-```tsx
-"use client";
-
-import {
-  AnimatePresence,
-  motion,
-  useScroll,
-  useSpring,
-  useTransform,
-  useVelocity,
-} from "framer-motion";
-import { ArrowUp, Rocket } from "lucide-react";
-import { RegionFilter, TypeFilter } from "@/types/coprod";
-import styles from "./FloatingCommandShip.module.css";
-
-interface FloatingCommandShipProps {
-  visible: boolean;
-  region: RegionFilter;
-  type: TypeFilter;
-  periodLabel?: string;
-  onRegionChange: (region: RegionFilter) => void;
-  onTypeChange: (type: TypeFilter) => void;
-}
-
-const REGIONS: Array<{ value: RegionFilter; code: string; label: string }> = [
-  { value: "REUNION", code: "974", label: "La Réunion" },
-  { value: "MAYOTTE", code: "976", label: "Mayotte" },
-];
-
-const TYPES: Array<{ value: TypeFilter; label: string }> = [
-  { value: "RACC", label: "RACC" },
-  { value: "SAV", label: "SAV" },
-  { value: "ALL", label: "TOUT" },
-];
-
-export default function FloatingCommandShip({
-  visible,
-  region,
-  type,
-  periodLabel,
-  onRegionChange,
-  onTypeChange,
-}: FloatingCommandShipProps) { … }
-```
-
 ### coprod-frontend/app/dashboard/components/filters/RegionTypeSwitcher.tsx · signatures only
 ```tsx
 "use client";
@@ -1281,10 +1243,12 @@ export default function Navbar({
 ```tsx
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowUpDown, Search, Star, Table2 } from "lucide-react";
 import { TypeFilter, WeeklyStatDto } from "@/types/coprod";
 import SlideUp from "../ui/animations/SlideUp";
+import CaptureButton from "../ui/capture/CaptureButton";
+import { captureFileName } from "../ui/capture/saveImage";
 import styles from "./WeeklyStatsTable.module.css";
 
 interface WeeklyStatsTableProps {
@@ -1375,7 +1339,7 @@ export default function MagneticTiltCard({
 "use client";
 
 import { motion } from "framer-motion";
-import { ReactNode } from "react";
+import { ReactNode, Ref } from "react";
 
 interface SlideUpProps {
   children: ReactNode;
@@ -1383,6 +1347,7 @@ interface SlideUpProps {
   duration?: number;
   offset?: number;
   className?: string;
+  ref?: Ref<HTMLDivElement>;
 }
 
 export default function SlideUp({
@@ -1391,7 +1356,69 @@ export default function SlideUp({
   duration = 0.35,
   offset = 14,
   className,
+  ref,
 }: SlideUpProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/capture/CaptureButton.tsx · signatures only
+```tsx
+"use client";
+
+import { RefObject, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Camera, Check, Copy, Loader2, TriangleAlert } from "lucide-react";
+import { captureElement, flashElement } from "./captureElement";
+import { canCopyImage, saveImageBlob } from "./saveImage";
+import styles from "./CaptureButton.module.css";
+
+type Status = "idle" | "busy" | "done" | "copied" | "error";
+
+interface CaptureButtonProps {
+  targetRef: RefObject<HTMLElement | null>;
+  fileName: string;
+  tone?: "dark" | "light";
+  label?: string;
+}
+
+export default function CaptureButton({ targetRef, fileName, tone = "light", label }: CaptureButtonProps) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/capture/captureElement.ts · signatures only
+```ts
+import { toBlob } from "html-to-image";
+
+export async function captureElement(node: HTMLElement): Promise<Blob> { … }
+
+export function flashElement(node: HTMLElement) { … }
+```
+
+### coprod-frontend/app/dashboard/components/ui/capture/saveImage.ts · signatures only
+```ts
+export type SaveImageStatus = "saved" | "downloaded" | "cancelled";
+
+interface SaveFilePickerHandle {
+  createWritable: () => Promise<{
+    write: (data: Blob) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+}
+
+interface WindowWithSavePicker {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    types?: Array<{ description: string; accept: Record<string, string[]> }>;
+  }) => Promise<SaveFilePickerHandle>;
+}
+
+export async function saveImageBlob(blob: Blob, suggestedName: string): Promise<SaveImageStatus> { … }
+
+export const canCopyImage = () =>
+  typeof window !== "undefined" &&
+  window.isSecureContext &&
+  typeof ClipboardItem !== "undefined" &&
+  typeof navigator.clipboard?.write === "function";
+
+export const captureFileName = (...parts: Array<string | number | null | undefined>) => { … };
 ```
 
 ### coprod-frontend/app/dashboard/components/upload/ExcelUploadZone.tsx · signatures only
@@ -1563,4 +1590,4 @@ export interface FailureAnalysisDto {
 }
 ```
 ## Not included
-- omitted (budget): 33 files — see `[omitted]` in Structure
+- omitted (budget): 35 files — see `[omitted]` in Structure
