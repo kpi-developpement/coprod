@@ -1,11 +1,11 @@
 # Project: coprod
-_llm_extractor v3.0 · 2026-12-02 12:45 · 45 files · ~13,186 tokens_
+_llm_extractor v3.0 · 2026-12-17 11:23 · 45 files · ~13,842 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Spring Boot 4.2.0, JPA/Hibernate, Lombok, PostgreSQL, Next.js 16, React 19, Three.js, TypeScript, Framer Motion
-**Files:** java 23, tsx 19, css 16, ts 7, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
+**Files:** java 37, tsx 23, css 19, ts 8, md 3, yaml 2, dockerfile 2, groovy 2, properties 2, json 2, xml 1, js 1
 **Manifests:**
 - `coprod-backend/build.gradle` — deps: spring-boot-starter-data-jpa, spring-boot-starter-validation, fastexcel-reader, spring-boot-starter-webmvc, lombok, postgresql, lombok
 - `coprod-frontend/package.json` — scripts: dev=`next dev -p 1882` | build=`next build` | start=`next start -p 1882` | lint=`next lint` · deps: @types/three@0.187.0, framer-motion@14.14.0, html-to-image@1.11.13, lucide-react@1.85.0, next@16.4.6, react@19.3.0, react-dom@19.3.0, recharts@3.11.3, three@0.187.0 · devDeps: @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, typescript
@@ -13,18 +13,18 @@ _llm_extractor v3.0 · 2026-12-02 12:45 · 45 files · ~13,186 tokens_
 ### API endpoints
 - **DashboardController**: GET /api/dashboard (getDashboard) · GET /api/dashboard/echecs (getFailureAnalysis)
 - **ImportController**: POST /api/imports/upload (uploadExcel) · GET /api/imports (listImports) · DELETE /api/imports/{batchId} (deleteImport)
+- **StockController**: GET /api/stock (getStock) · PUT /api/stock/situations/{numInter} (saveSituation)
 
 ### Front routes
-- pages: `/` · `/dashboard`
+- pages: `/` · `/dashboard` · `/dashboard/stock`
 
 ### Data models
-ImportBatch
+ImportBatch, StockSituation
 
 ## Structure
 ```
 coprod/
-  .github/workflows/
-    ai-context-map.yml
+  .github/workflows/ (1 files omitted)
   coprod-backend/
     gradle/wrapper/ (1 files omitted)
     src/
@@ -35,8 +35,11 @@ coprod/
           controller/
             DashboardController.java
             ImportController.java [sig]
+            StockController.java [sig]
           domain/
             FailurePorteur.java [sig]
+            ImportKind.java [sig]
+            StockTranche.java [sig]
           dto/
             DashboardResponseDto.java
             FailureAnalysisDto.java
@@ -44,24 +47,33 @@ coprod/
             ImportResponseDto.java
             KpiSummaryDto.java
             PorteurStatDto.java
+            StockAnalysisDto.java
+            StockDossierDto.java
+            StockSituationDto.java
+            StockSnapshotDto.java
+            StockStatutDto.java
+            StockTrancheDto.java
             WeeklyFailureDto.java
             WeeklyStatDto.java
           entity/
             ImportBatch.java
             Intervention.java
+            StockSituation.java
           exception/
             GlobalExceptionHandler.java [sig]
           repository/
             ImportBatchRepository.java
             InterventionRepository.java
+            StockSituationRepository.java
           service/
             DashboardService.java [sig]
             ExcelParserService.java [sig]
             FailureAnalysisService.java [sig]
+            StockService.java [sig]
           CoprodBackendApplication.java
         resources/
           application.properties
-      test/java/com/kyntus/coprod_backend/ (2 files omitted)
+      test/java/com/kyntus/coprod_backend/ (4 files omitted)
     Dockerfile [omitted]
     build.gradle [omitted]
     pom.xml [omitted]
@@ -70,47 +82,25 @@ coprod/
     app/
       dashboard/
         components/
-          backgrounds/
-            DashboardBackground.tsx
-            DashboardBackground.module.css [omitted]
-          cards/
-            KpiCard.tsx [sig]
-            KpiGrid.tsx [sig]
-            KpiCard.module.css [omitted]
-            KpiGrid.module.css [omitted]
+          backgrounds/ (2 files omitted)
+          cards/ (4 files omitted)
           charts/ (3 files omitted)
-          failures/
-            failureTheme.ts [sig]
-            FailureAnalysis.module.css [omitted]
-            FailureAnalysisSection.tsx [omitted]
-          filters/
-            RegionTypeSwitcher.tsx [sig]
-            RegionTypeSwitcher.module.css [omitted]
-            RocketDock.module.css [omitted]
-            RocketDock.tsx [omitted]
-          layout/
-            Navbar.tsx [sig]
-            Navbar.module.css [omitted]
-            Sidebar.module.css [omitted]
-            Sidebar.tsx [omitted]
+          failures/ (3 files omitted)
+          filters/ (4 files omitted)
+          layout/ (4 files omitted)
+          stock/ (6 files omitted)
           tables/
             WeeklyStatsTable.tsx [sig]
             WeeklyStatsTable.module.css [omitted]
           ui/
-            animations/
-              AnimatedCounter.tsx [sig]
-              FadeIn.tsx [sig]
-              MagneticTiltCard.tsx [sig]
-              SlideUp.tsx [sig]
-              MagneticTiltCard.module.css [omitted]
+            animations/ (5 files omitted)
             capture/
               CaptureButton.tsx [sig]
               captureElement.ts [sig]
               saveImage.ts [sig]
               CaptureButton.module.css [omitted]
-          upload/
-            ExcelUploadZone.tsx [sig]
-            ExcelUploadZone.module.css [omitted]
+          upload/ (2 files omitted)
+        stock/ (2 files omitted)
         dashboard.module.css [omitted]
         page.tsx [omitted]
       layout.tsx
@@ -133,63 +123,6 @@ coprod/
 ```
 
 ## Files
-
-### .github/workflows/ai-context-map.yml
-```yaml
-name: Update AI Context Map
-
-on:
-  push:
-    paths-ignore:
-      - '.context/PROJECT_MAP.md'
-
-permissions:
-  contents: write
-
-jobs:
-  update-map:
-    runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Regenerate .context/PROJECT_MAP.md
-        run: |
-          if [ ! -f "scripts/llm_extractor.py" ]; then exit 0; fi
-          mkdir -p .context
-          python - "skeleton" "15000" "scripts/llm_extractor.py" << 'PYEOF'
-          import re, subprocess, sys
-          from pathlib import Path
-
-          mode, max_tokens, excl = sys.argv[1], sys.argv[2], sys.argv[3]
-          out = Path(".context/PROJECT_MAP.md")
-          tmp = Path(".context/PROJECT_MAP.tmp.md")
-          cmd = [sys.executable, "scripts/llm_extractor.py", ".", "-m", mode, "-t", max_tokens, "-o", str(tmp)]
-          if excl:
-              cmd += ["--exclude", excl]
-          try:
-              res = subprocess.run(cmd)
-              if res.returncode == 0 and tmp.is_file():
-                  strip_ts = lambda s: re.sub(r"^_llm_extractor .*_$", "", s, count=1, flags=re.M)
-                  new_txt = tmp.read_text(encoding="utf-8", errors="ignore")
-                  old_txt = out.read_text(encoding="utf-8", errors="ignore") if out.is_file() else ""
-                  if strip_ts(new_txt) != strip_ts(old_txt):
-                      out.write_text(new_txt, encoding="utf-8", newline="\n")
-          finally:
-              tmp.unlink(missing_ok=True)
-          PYEOF
-      - name: Commit updated map
-        run: |
-          if [ -n "$(git status --porcelain .context/PROJECT_MAP.md)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add .context/PROJECT_MAP.md
-            git commit -m "chore(ai): update PROJECT_MAP.md [skip ci]"
-            git push
-          fi
-```
 
 ### coprod-backend/src/main/java/com/kyntus/coprod_backend/CoprodBackendApplication.java
 ```java
@@ -259,13 +192,41 @@ public class ImportController {
     private final ExcelParserService excelParserService;
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResponseDto> uploadExcel(@RequestParam("file") MultipartFile file) { … }
+    public ResponseEntity<ImportResponseDto> uploadExcel(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) String kind) { … }
 
     @GetMapping
-    public ResponseEntity<List<ImportResponseDto>> listImports() { … }
+    public ResponseEntity<List<ImportResponseDto>> listImports(@RequestParam(required = false) String kind) { … }
 
     @DeleteMapping("/{batchId}")
     public ResponseEntity<Object> deleteImport(@PathVariable Long batchId) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/controller/StockController.java · signatures only
+```java
+@RestController
+@RequestMapping("/api/stock")
+@RequiredArgsConstructor
+public class StockController {
+
+    private final StockService stockService;
+
+    @GetMapping
+    public ResponseEntity<StockAnalysisDto> getStock(
+            @RequestParam(required = false) Long batchId,
+            @RequestParam(required = false) String region,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String societe,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateRef
+    ) { … }
+
+    @PutMapping("/situations/{numInter}")
+    public ResponseEntity<StockSituationDto> saveSituation(
+            @PathVariable String numInter,
+            @RequestBody StockSituationDto body
+    ) { … }
 }
 ```
 
@@ -316,6 +277,52 @@ public enum FailurePorteur {
     private static boolean isRefusRdv(String raw) { … }
 
     private static String normalize(String raw) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/domain/ImportKind.java · signatures only
+```java
+public enum ImportKind {
+    ACTIVITE,
+    STOCK_NON_CLOS;
+
+    public static ImportKind from(String value) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/domain/StockTranche.java · signatures only
+```java
+public enum StockTranche {
+    LT5("<5 j", 0, 5),
+    GT5(">5 j", 6, 15),
+    GT15(">15 j", 16, 30),
+    GT30(">30 j", 31, 60),
+    GT60(">60 j", 61, null),
+    SANS_DATE("Sans date", null, null);
+
+    private final String label;
+    private final Integer minJours;
+    private final Integer maxJours;
+
+    StockTranche(String label, Integer minJours, Integer maxJours) { … }
+
+    public String getLabel() { … }
+
+    public Integer getMinJours() { … }
+
+    public Integer getMaxJours() { … }
+
+    public static Integer ageInDays(LocalDate dateRdv, LocalDate dateReference) { … }
+
+    public static StockTranche ofAge(Integer age) { … }
+
+    public static StockTranche of(LocalDate dateRdv, LocalDate dateReference) { … }
+
+    public boolean isOver15() { … }
+
+    public boolean isOver30() { … }
+
+    public static LocalDate defaultReference(LocalDate exportDate, LocalDate uploadDate) { … }
 }
 ```
 
@@ -394,6 +401,8 @@ public class ImportResponseDto {
     private Integer totalRowsInserted;
     private Long processingTimeMs;
     private LocalDateTime uploadedAt;
+    private String kind;
+    private LocalDate exportDate;
     private String message;
 }
 ```
@@ -425,6 +434,137 @@ public class PorteurStatDto {
     private String porteur;
     private String label;
     private List<String> codes;
+    private long total;
+    private double part;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/StockAnalysisDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StockAnalysisDto {
+    private Long batchId;
+    private String fileName;
+    private LocalDateTime uploadedAt;
+    private LocalDate exportDate;
+    private LocalDate dateReference;
+    private LocalDate dateReferenceDefaut;
+    private String region;
+    private String type;
+    private String societe;
+    private List<String> societesDisponibles;
+
+    private long totalStock;
+    private long totalRacc;
+    private long totalSav;
+    private long totalAutres;
+    private double partRacc;
+    private double partSav;
+    private long ancienneteSup15;
+    private double partSup15;
+    private long ancienneteSup30;
+    private double partSup30;
+    private long sansDate;
+    private long premieresTranches;
+    private double partPremieresTranches;
+    private Double ancienneteMoyenne;
+
+    private List<StockTrancheDto> tranches;
+    private List<StockStatutDto> statuts;
+    private List<StockDossierDto> dossiers;
+
+    private List<StockSnapshotDto> historique;
+    private Double backlogMoyen;
+    private Long deltaPrecedent;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/StockDossierDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StockDossierDto {
+    private String numInter;
+    private String type;
+    private String region;
+    private String statut;
+    private String societe;
+    private String technicien;
+    private LocalDate dateRdv;
+    private Integer anciennete;
+    private String tranche;
+    private String commentaire;
+    private String situation;
+    private LocalDateTime situationMaj;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/StockSituationDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StockSituationDto {
+    private String numInter;
+    private String situation;
+    private LocalDateTime updatedAt;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/StockSnapshotDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StockSnapshotDto {
+    private Long batchId;
+    private String fileName;
+    private LocalDate dateReference;
+    private Integer semaine;
+    private String label;
+    private long total;
+    private long racc;
+    private long sav;
+    private long sup15;
+    private long sup30;
+    private boolean courant;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/StockStatutDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StockStatutDto {
+    private String statut;
+    private long total;
+    private double part;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/dto/StockTrancheDto.java
+```java
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class StockTrancheDto {
+    private String code;
+    private String label;
+    private Integer minJours;
+    private Integer maxJours;
+    private long racc;
+    private long sav;
+    private long autres;
     private long total;
     private double part;
 }
@@ -486,6 +626,12 @@ public class ImportBatch {
 
     @Column(name = "uploaded_at", nullable = false)
     private LocalDateTime uploadedAt;
+
+    @Column(name = "kind", length = 30)
+    private String kind;
+
+    @Column(name = "export_date")
+    private LocalDate exportDate;
 
     @PrePersist
     protected void onCreate() {
@@ -554,6 +700,35 @@ public class Intervention {
 
     @Column(name = "non_clos_pda", length = 20)
     private String nonClosPda;
+
+    @Column(name = "technicien", length = 150)
+    private String technicien;
+
+    @Column(name = "commentaire", length = 500)
+    private String commentaire;
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/entity/StockSituation.java
+```java
+@Entity
+@Table(name = "stock_situations")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class StockSituation {
+
+    @Id
+    @Column(name = "num_inter", length = 50)
+    private String numInter;
+
+    @Column(name = "situation", length = 500, nullable = false)
+    private String situation;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
 }
 ```
 
@@ -583,6 +758,13 @@ public interface ImportBatchRepository extends JpaRepository<ImportBatch, Long> 
     Optional<ImportBatch> findTopByOrderByUploadedAtDesc();
 
     List<ImportBatch> findAllByOrderByUploadedAtDesc();
+
+    @Query("SELECT b FROM ImportBatch b WHERE COALESCE(b.kind, 'ACTIVITE') = :kind ORDER BY b.uploadedAt DESC, b.id DESC")
+    List<ImportBatch> findAllByKind(@Param("kind") String kind);
+
+    default Optional<ImportBatch> findLatestByKind(String kind) {
+        return findAllByKind(kind).stream().findFirst();
+    }
 }
 ```
 
@@ -708,9 +890,65 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
             @Param("semaines") List<Integer> semaines
     );
 
+    interface StockRowProjection {
+        String getNumInter();
+        String getType();
+        String getRegion();
+        String getStatut();
+        String getSociete();
+        String getTechnicien();
+        LocalDate getDateRdv();
+        String getCommentaire();
+    }
+
+    interface StockHistoryProjection {
+        Long getBatchId();
+        String getType();
+        LocalDate getDateRdv();
+        Long getTotal();
+    }
+
+    @Query("""
+        SELECT i.numInter AS numInter, i.type AS type, i.region AS region, i.statut AS statut,
+               i.societe AS societe, i.technicien AS technicien, i.dateRdv AS dateRdv,
+               i.commentaire AS commentaire
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+        """)
+    List<StockRowProjection> findStockRows(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type
+    );
+
+    @Query("""
+        SELECT i.batch.id AS batchId, i.type AS type, i.dateRdv AS dateRdv, COUNT(i) AS total
+        FROM Intervention i
+        WHERE i.batch.id IN :batchIds
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND (:societe IS NULL OR i.societe = :societe)
+        GROUP BY i.batch.id, i.type, i.dateRdv
+        """)
+    List<StockHistoryProjection> getStockHistory(
+            @Param("batchIds") List<Long> batchIds,
+            @Param("region") String region,
+            @Param("type") String type,
+            @Param("societe") String societe
+    );
+
     @Modifying
     @Query("DELETE FROM Intervention i WHERE i.batch.id = :batchId")
     void deleteByBatchId(@Param("batchId") Long batchId);
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/repository/StockSituationRepository.java
+```java
+@Repository
+public interface StockSituationRepository extends JpaRepository<StockSituation, String> {
 }
 ```
 
@@ -752,8 +990,9 @@ public class ExcelParserService {
     private static final String INSERT_SQL = """
         INSERT INTO interventions (
             batch_id, region, type, statut, semaine,
-            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, echec_niveau_2, non_clos_pda
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, echec_niveau_2, non_clos_pda,
+            technicien, commentaire
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final DateTimeFormatter[] DATE_FORMATTERS = new DateTimeFormatter[]{
@@ -763,11 +1002,17 @@ public class ExcelParserService {
             DateTimeFormatter.ofPattern("yyyy/MM/dd")
     };
 
+    private static final Pattern SHEET_DATE_DMY = Pattern.compile("(\\d{2})[-_./](\\d{2})[-_./](\\d{4})");
+    private static final Pattern SHEET_DATE_YMD = Pattern.compile("(\\d{4})[-_./](\\d{2})[-_./](\\d{2})");
+
     @Transactional
     public ImportResponseDto importExcelFile(MultipartFile file) { … }
 
+    @Transactional
+    public ImportResponseDto importExcelFile(MultipartFile file, ImportKind kind) { … }
+
     @Transactional(readOnly = true)
-    public List<ImportResponseDto> getAllBatches() { … }
+    public List<ImportResponseDto> getAllBatches(ImportKind kind) { … }
 
     @Transactional
     public void deleteBatch(Long batchId) { … }
@@ -778,7 +1023,13 @@ public class ExcelParserService {
 
     private void mapHeaders(Row headerRow, Map<String, Integer> colIndexMap) { … }
 
-    private void validateRequiredColumns(Map<String, Integer> colIndexMap) { … }
+    private void validateRequiredColumns(Map<String, Integer> colIndexMap, ImportKind kind) { … }
+
+    static LocalDate parseExportDate(String sheetName) { … }
+
+    private static String joinName(String prenom, String nom) { … }
+
+    private static String collapseSpaces(String value) { … }
 
     private String getStringCell(Row row, int colIdx) { … }
 
@@ -828,6 +1079,52 @@ public class FailureAnalysisService {
     private static double pct(long part, long total) { … }
 
     private static double round1(double value) { … }
+}
+```
+
+### coprod-backend/src/main/java/com/kyntus/coprod_backend/service/StockService.java · signatures only
+```java
+@Service
+@RequiredArgsConstructor
+public class StockService {
+
+    private static final int MAX_DOSSIERS = 500;
+    private static final int MAX_HISTORY = 26;
+    private static final String STATUT_INCONNU = "NON RENSEIGNÉ";
+    private static final List<StockTranche> TRANCHES_DATEES = List.of(
+            StockTranche.LT5, StockTranche.GT5, StockTranche.GT15, StockTranche.GT30, StockTranche.GT60);
+
+    private final ImportBatchRepository importBatchRepository;
+    private final InterventionRepository interventionRepository;
+    private final StockSituationRepository situationRepository;
+
+    @Transactional(readOnly = true)
+    public StockAnalysisDto analyse(Long batchId, String regionParam, String typeParam,
+                                    String societeParam, LocalDate dateRefParam) { … }
+
+    @Transactional
+    public StockSituationDto saveSituation(String numInterParam, String situationParam) { … }
+
+    private List<StockSnapshotDto> buildHistory(ImportBatch current, LocalDate currentRef,
+                                                String region, String type, String societe) { … }
+
+    private ImportBatch resolveBatch(Long batchId) { … }
+
+    private static LocalDate defaultReference(ImportBatch b) { … }
+
+    private static StockTrancheDto toTrancheDto(StockTranche t, long[] c, long total) { … }
+
+    private static int activityIndex(String type) { … }
+
+    private static long sumOf(long[] c) { … }
+
+    private static double pct(long part, long total) { … }
+
+    private static double round1(double v) { … }
+
+    private static String normalizeFilter(String value) { … }
+
+    private StockAnalysisDto empty(String region, String type, String societe) { … }
 }
 ```
 
@@ -999,246 +1296,6 @@ export default function HomePage() {
 }
 ```
 
-### coprod-frontend/app/dashboard/components/backgrounds/DashboardBackground.tsx
-```tsx
-"use client";
-
-import styles from "./DashboardBackground.module.css";
-
-export default function DashboardBackground() {
-  return <div className={styles.stage} aria-hidden="true" />;
-}
-```
-
-### coprod-frontend/app/dashboard/components/cards/KpiCard.tsx · signatures only
-```tsx
-"use client";
-
-import { ReactNode } from "react";
-import { motion } from "framer-motion";
-import AnimatedCounter from "../ui/animations/AnimatedCounter";
-import styles from "./KpiCard.module.css";
-
-export type KpiAccent = "crimson" | "emerald" | "amber" | "cobalt" | "violet";
-
-interface KpiCardProps {
-  title: string;
-  value: number;
-  decimals?: number;
-  suffix?: string;
-  subtitle: string;
-  accent: KpiAccent;
-  icon: ReactNode;
-  delay?: number;
-}
-
-export default function KpiCard({
-  title,
-  value,
-  decimals = 0,
-  suffix = "",
-  subtitle,
-  accent,
-  icon,
-  delay = 0,
-}: KpiCardProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/cards/KpiGrid.tsx · signatures only
-```tsx
-"use client";
-
-import { Check, Percent, Sigma, Star, TrendingUp } from "lucide-react";
-import { KpiSummaryDto, TypeFilter } from "@/types/coprod";
-import KpiCard from "./KpiCard";
-import styles from "./KpiGrid.module.css";
-
-interface KpiGridProps {
-  kpis?: KpiSummaryDto | null;
-  type: TypeFilter;
-}
-
-const DEFAULT_KPIS: KpiSummaryDto = {
-  volumeTotal: 0,
-  volumeOk: 0,
-  tauxMoyen: 0,
-  volumeMoyenSemaine: 0,
-  volumeMax: 0,
-  semaineMax: null,
-  maxSemaine: null,
-};
-
-export default function KpiGrid({ kpis, type }: KpiGridProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/failures/failureTheme.ts · signatures only
-```ts
-import { FailureAnalysisDto, TypeFilter } from "@/types/coprod";
-
-export const PORTEUR_COLORS: Record<string, string> = {
-  ANC: "#e11d48",
-  ATS: "#65a30d",
-  SOL_TECH: "#ea580c",
-  CDD: "#b07b4f",
-  ANC_RESEAUX: "#9f1239",
-  GUF: "#7c3aed",
-  NON_CLASSE: "#94a3b8",
-};
-
-export const porteurColor = (key: string | null | undefined) =>
-  ( … ) || PORTEUR_COLORS.NON_CLASSE;
-
-export const PORTEUR_KEY_BY_LABEL: Record<string, string> = {
-  ANC: "ANC",
-  ATS: "ATS",
-  "SOL TECH": "SOL_TECH",
-  CDD: "CDD",
-  "ANC – Réseaux": "ANC_RESEAUX",
-  GUF: "GUF",
-  "Non classé": "NON_CLASSE",
-};
-
-export type HeatLevel = "low" | "mid" | "high" | "max";
-
-export const HEAT_LEGEND: { level: HeatLevel; label: string }[] = [
-  { level: "low", label: "Faible" },
-  { level: "mid", label: "Moyen" },
-  { level: "high", label: "Élevé" },
-  { level: "max", label: "Très élevé" },
-];
-
-export function heatLevel(value: number, max: number): HeatLevel { … }
-
-export const fmtPct = (value: number) =>
-  `${value.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
-
-export const fmtInt = (value: number) => value.toLocaleString("fr-FR");
-
-export const activityLabel = (type: TypeFilter) =>
-  type === "RACC" ? "Raccordement" : type === "SAV" ? "SAV" : "Toutes activités";
-
-export const weekRange = (semaines: number[]) =>
-  semaines.length === 0
-    ? "—"
-    : semaines.length === 1
-    ? `S${semaines[0]}`
-    : `S${semaines[0]} à S${semaines[semaines.length - 1]}`;
-
-export interface Insight {
-  highlight: string;
-  text: string;
-}
-
-export function buildInsights(data: FailureAnalysisDto): Insight[] { … }
-
-export type FailurePeriod =
-  | { mode: "last"; n: number }
-  | { mode: "all" }
-  | { mode: "custom"; semaines: number[] };
-
-export const DEFAULT_PERIOD: FailurePeriod = { mode: "last", n: 2 };
-
-export const PERIOD_PRESETS: { key: string; label: string; period: FailurePeriod }[] = [
-  { key: "last-2", label: "2 sem.", period: { mode: "last", n: 2 } },
-  { key: "last-4", label: "4 sem.", period: { mode: "last", n: 4 } },
-  { key: "last-8", label: "8 sem.", period: { mode: "last", n: 8 } },
-  { key: "all", label: "Tout", period: { mode: "all" } },
-];
-
-export const periodKey = (p: FailurePeriod) =>
-  p.mode === "last" ? `last-${p.n}` : p.mode === "all" ? "all" : "custom";
-
-export function selectedWeeksFor(period: FailurePeriod, available: number[]): number[] { … }
-
-export function periodToQuery(period: FailurePeriod): { weeks?: number; semaines?: number[] } {
-  if (period.mode === "all") return { weeks: 53 };
-  if (period.mode === "last") return { weeks: period.n };
-  return { semaines: [...period.semaines].sort((a, b) => a - b) };
-}
-
-export function periodShortLabel(period: FailurePeriod, semaines: number[]): string { … }
-```
-
-### coprod-frontend/app/dashboard/components/filters/RegionTypeSwitcher.tsx · signatures only
-```tsx
-"use client";
-
-import { motion } from "framer-motion";
-import { Activity, Compass, Layers, MapPin, Wrench } from "lucide-react";
-import { RegionFilter, TypeFilter } from "@/types/coprod";
-import styles from "./RegionTypeSwitcher.module.css";
-
-interface RegionTypeSwitcherProps {
-  region: RegionFilter;
-  type: TypeFilter;
-  onRegionChange: (region: RegionFilter) => void;
-  onTypeChange: (type: TypeFilter) => void;
-}
-
-const REGIONS: Array<{
-  value: RegionFilter;
-  label: string;
-  code: string;
-  variant: "crimson" | "amber";
-}> = [
-  { value: "REUNION", label: "LA RÉUNION", code: "974", variant: "crimson" },
-  { value: "MAYOTTE", label: "MAYOTTE", code: "976", variant: "amber" },
-];
-
-const TYPES: Array<{
-  value: TypeFilter;
-  label: string;
-  variant: "crimson" | "emerald" | "obsidian";
-  icon: typeof Activity;
-}> = [
-  { value: "RACC", label: "RACC", variant: "crimson", icon: Activity },
-  { value: "SAV", label: "SAV", variant: "emerald", icon: Wrench },
-  { value: "ALL", label: "TOUT", variant: "obsidian", icon: Layers },
-];
-
-export default function RegionTypeSwitcher({
-  region,
-  type,
-  onRegionChange,
-  onTypeChange,
-}: RegionTypeSwitcherProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/layout/Navbar.tsx · signatures only
-```tsx
-"use client";
-
-import {
-  CalendarClock,
-  FileSpreadsheet,
-  Menu,
-  RefreshCw,
-  Sparkles,
-  Upload,
-} from "lucide-react";
-import styles from "./Navbar.module.css";
-
-interface NavbarProps {
-  activeFileName: string | null;
-  uploadedAt: string | null;
-  isLoading: boolean;
-  showUploadZone: boolean;
-  onToggleUpload: () => void;
-  onRefresh: () => void;
-  onToggleMobileSidebar: () => void;
-}
-
-export default function Navbar({
-  activeFileName,
-  uploadedAt,
-  isLoading,
-  showUploadZone,
-  onToggleUpload,
-  onRefresh,
-  onToggleMobileSidebar,
-}: NavbarProps) { … }
-```
-
 ### coprod-frontend/app/dashboard/components/tables/WeeklyStatsTable.tsx · signatures only
 ```tsx
 "use client";
@@ -1266,100 +1323,6 @@ export default function WeeklyStatsTable({
 }: WeeklyStatsTableProps) { … }
 ```
 
-### coprod-frontend/app/dashboard/components/ui/animations/AnimatedCounter.tsx · signatures only
-```tsx
-"use client";
-
-import { useEffect, useRef, useState } from "react";
-
-interface AnimatedCounterProps {
-  value: number;
-  decimals?: number;
-  suffix?: string;
-  durationMs?: number;
-}
-
-export default function AnimatedCounter({
-  value,
-  decimals = 0,
-  suffix = "",
-  durationMs = 750,
-}: AnimatedCounterProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/ui/animations/FadeIn.tsx · signatures only
-```tsx
-"use client";
-
-import { motion } from "framer-motion";
-import { ReactNode } from "react";
-
-interface FadeInProps {
-  children: ReactNode;
-  delay?: number;
-  duration?: number;
-  className?: string;
-}
-
-export default function FadeIn({
-  children,
-  delay = 0,
-  duration = 0.3,
-  className,
-}: FadeInProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/ui/animations/MagneticTiltCard.tsx · signatures only
-```tsx
-"use client";
-
-import { MouseEvent, ReactNode, useRef } from "react";
-import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
-import styles from "./MagneticTiltCard.module.css";
-
-interface MagneticTiltCardProps {
-  children: ReactNode;
-  className?: string;
-  maxTilt?: number;
-  delay?: number;
-  spotlightColor?: string;
-}
-
-export default function MagneticTiltCard({
-  children,
-  className = "",
-  maxTilt = 7,
-  delay = 0,
-  spotlightColor = "rgba(225, 29, 72, 0.14)",
-}: MagneticTiltCardProps) { … }
-```
-
-### coprod-frontend/app/dashboard/components/ui/animations/SlideUp.tsx · signatures only
-```tsx
-"use client";
-
-import { motion } from "framer-motion";
-import { ReactNode, Ref } from "react";
-
-interface SlideUpProps {
-  children: ReactNode;
-  delay?: number;
-  duration?: number;
-  offset?: number;
-  className?: string;
-  ref?: Ref<HTMLDivElement>;
-}
-
-export default function SlideUp({
-  children,
-  delay = 0,
-  duration = 0.35,
-  offset = 14,
-  className,
-  ref,
-}: SlideUpProps) { … }
-```
-
 ### coprod-frontend/app/dashboard/components/ui/capture/CaptureButton.tsx · signatures only
 ```tsx
 "use client";
@@ -1367,7 +1330,7 @@ export default function SlideUp({
 import { RefObject, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, Check, Copy, Loader2, TriangleAlert } from "lucide-react";
-import { captureElement, flashElement } from "./captureElement";
+import { CaptureOptions, captureElement, flashElement } from "./captureElement";
 import { canCopyImage, saveImageBlob } from "./saveImage";
 import styles from "./CaptureButton.module.css";
 
@@ -1378,16 +1341,27 @@ interface CaptureButtonProps {
   fileName: string;
   tone?: "dark" | "light";
   label?: string;
+  prepareClone?: CaptureOptions["prepareClone"];
 }
 
-export default function CaptureButton({ targetRef, fileName, tone = "light", label }: CaptureButtonProps) { … }
+export default function CaptureButton({
+  targetRef,
+  fileName,
+  tone = "light",
+  label,
+  prepareClone,
+}: CaptureButtonProps) { … }
 ```
 
 ### coprod-frontend/app/dashboard/components/ui/capture/captureElement.ts · signatures only
 ```ts
 import { toBlob } from "html-to-image";
 
-export async function captureElement(node: HTMLElement): Promise<Blob> { … }
+export interface CaptureOptions {
+  prepareClone?: (clone: HTMLElement) => void;
+}
+
+export async function captureElement(node: HTMLElement, options: CaptureOptions = {}): Promise<Blob> { … }
 
 export function flashElement(node: HTMLElement) { … }
 ```
@@ -1421,42 +1395,18 @@ export const canCopyImage = () =>
 export const captureFileName = (...parts: Array<string | number | null | undefined>) => { … };
 ```
 
-### coprod-frontend/app/dashboard/components/upload/ExcelUploadZone.tsx · signatures only
-```tsx
-"use client";
-
-import { useRef, useState, DragEvent, ChangeEvent } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  AlertCircle,
-  CheckCircle2,
-  FileSpreadsheet,
-  Loader2,
-  ScanLine,
-  UploadCloud,
-  Zap,
-} from "lucide-react";
-import { uploadExcelFile } from "@/services/api";
-import { ImportResponseDto } from "@/types/coprod";
-import styles from "./ExcelUploadZone.module.css";
-
-interface ExcelUploadZoneProps {
-  onUploadSuccess: (result: ImportResponseDto) => void;
-}
-
-export default function ExcelUploadZone({
-  onUploadSuccess,
-}: ExcelUploadZoneProps) { … }
-```
-
 ### coprod-frontend/services/api.ts · signatures only
 ```ts
 import {
   ApiErrorResponse,
   DashboardResponseDto,
   FailureAnalysisDto,
+  ImportKind,
   ImportResponseDto,
   RegionFilter,
+  StockAnalysisDto,
+  StockRegionFilter,
+  StockSituationDto,
   TypeFilter,
 } from "@/types/coprod";
 
@@ -1465,9 +1415,14 @@ const API_BASE_URL =
 
 async function parseResponse<T>(response: Response): Promise<T> { … }
 
-export async function uploadExcelFile(file: File): Promise<ImportResponseDto> { … }
+export async function uploadExcelFile(
+  file: File,
+  kind: ImportKind = "ACTIVITE"
+): Promise<ImportResponseDto> { … }
 
-export async function getImportBatches(): Promise<ImportResponseDto[]> { … }
+export async function getImportBatches(
+  kind: ImportKind = "ACTIVITE"
+): Promise<ImportResponseDto[]> { … }
 
 export async function deleteImportBatch(batchId: number): Promise<{ … }> {
   const response = await fetch(`${API_BASE_URL}/imports/${batchId}`, {
@@ -1490,12 +1445,28 @@ export async function getFailureAnalysis(params: {
   semaines?: number[];
   societe?: string | null;
 }): Promise<FailureAnalysisDto> { … }
+
+export async function getStockAnalysis(params: {
+  batchId?: number | null;
+  region: StockRegionFilter;
+  type: TypeFilter;
+  societe?: string | null;
+  dateRef?: string | null;
+}): Promise<StockAnalysisDto> { … }
+
+export async function saveStockSituation(
+  numInter: string,
+  situation: string
+): Promise<StockSituationDto> { … }
 ```
 
 ### coprod-frontend/types/coprod.ts
 ```ts
 export type RegionFilter = "REUNION" | "MAYOTTE";
 export type TypeFilter = "RACC" | "SAV" | "ALL";
+export type StockRegionFilter = RegionFilter | "ALL";
+
+export type ImportKind = "ACTIVITE" | "STOCK_NON_CLOS";
 
 export interface ImportResponseDto {
   batchId: number;
@@ -1503,6 +1474,8 @@ export interface ImportResponseDto {
   totalRowsInserted: number;
   processingTimeMs: number;
   uploadedAt: string;
+  kind?: ImportKind;
+  exportDate?: string | null;
   message: string;
 }
 
@@ -1588,6 +1561,94 @@ export interface FailureAnalysisDto {
   topCodes: FailureCodeStatDto[];
   detailCodes: FailureCodeStatDto[];
 }
+
+export type StockTrancheCode = "LT5" | "GT5" | "GT15" | "GT30" | "GT60" | "SANS_DATE";
+
+export interface StockTrancheDto {
+  code: StockTrancheCode;
+  label: string;
+  minJours: number | null;
+  maxJours: number | null;
+  racc: number;
+  sav: number;
+  autres: number;
+  total: number;
+  part: number;
+}
+
+export interface StockStatutDto {
+  statut: string;
+  total: number;
+  part: number;
+}
+
+export interface StockDossierDto {
+  numInter: string | null;
+  type: string | null;
+  region: string | null;
+  statut: string | null;
+  societe: string | null;
+  technicien: string | null;
+  dateRdv: string | null;
+  anciennete: number | null;
+  tranche: StockTrancheCode;
+  commentaire: string | null;
+  situation: string | null;
+  situationMaj: string | null;
+}
+
+export interface StockSnapshotDto {
+  batchId: number;
+  fileName: string;
+  dateReference: string;
+  semaine: number;
+  label: string;
+  total: number;
+  racc: number;
+  sav: number;
+  sup15: number;
+  sup30: number;
+  courant: boolean;
+}
+
+export interface StockSituationDto {
+  numInter: string;
+  situation: string | null;
+  updatedAt: string | null;
+}
+
+export interface StockAnalysisDto {
+  batchId: number | null;
+  fileName: string | null;
+  uploadedAt: string | null;
+  exportDate: string | null;
+  dateReference: string | null;
+  dateReferenceDefaut: string | null;
+  region: string;
+  type: string;
+  societe: string | null;
+  societesDisponibles: string[];
+  totalStock: number;
+  totalRacc: number;
+  totalSav: number;
+  totalAutres: number;
+  partRacc: number;
+  partSav: number;
+  ancienneteSup15: number;
+  partSup15: number;
+  ancienneteSup30: number;
+  partSup30: number;
+  sansDate: number;
+  premieresTranches: number;
+  partPremieresTranches: number;
+  ancienneteMoyenne: number | null;
+  tranches: StockTrancheDto[];
+  statuts: StockStatutDto[];
+  dossiers: StockDossierDto[];
+  historique: StockSnapshotDto[];
+  backlogMoyen: number | null;
+  deltaPrecedent: number | null;
+}
 ```
 ## Not included
-- omitted (budget): 35 files — see `[omitted]` in Structure
+- omitted (budget): 57 files — see `[omitted]` in Structure
