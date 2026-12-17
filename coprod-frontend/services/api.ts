@@ -2,8 +2,12 @@ import {
   ApiErrorResponse,
   DashboardResponseDto,
   FailureAnalysisDto,
+  ImportKind,
   ImportResponseDto,
   RegionFilter,
+  StockAnalysisDto,
+  StockRegionFilter,
+  StockSituationDto,
   TypeFilter,
 } from "@/types/coprod";
 
@@ -26,11 +30,14 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function uploadExcelFile(file: File): Promise<ImportResponseDto> {
+export async function uploadExcelFile(
+  file: File,
+  kind: ImportKind = "ACTIVITE"
+): Promise<ImportResponseDto> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}/imports/upload`, {
+  const response = await fetch(`${API_BASE_URL}/imports/upload?kind=${kind}`, {
     method: "POST",
     body: formData,
   });
@@ -38,8 +45,10 @@ export async function uploadExcelFile(file: File): Promise<ImportResponseDto> {
   return parseResponse<ImportResponseDto>(response);
 }
 
-export async function getImportBatches(): Promise<ImportResponseDto[]> {
-  const response = await fetch(`${API_BASE_URL}/imports`, {
+export async function getImportBatches(
+  kind: ImportKind = "ACTIVITE"
+): Promise<ImportResponseDto[]> {
+  const response = await fetch(`${API_BASE_URL}/imports?kind=${kind}`, {
     method: "GET",
     cache: "no-store",
   });
@@ -111,4 +120,43 @@ export async function getFailureAnalysis(params: {
   });
 
   return parseResponse<FailureAnalysisDto>(response);
+}
+
+export async function getStockAnalysis(params: {
+  batchId?: number | null;
+  region: StockRegionFilter;
+  type: TypeFilter;
+  societe?: string | null;
+  /** Date repère ISO (yyyy-mm-dd) ; absente = la veille de l'export */
+  dateRef?: string | null;
+}): Promise<StockAnalysisDto> {
+  const query = new URLSearchParams();
+  if (params.batchId) query.set("batchId", String(params.batchId));
+  if (params.region !== "ALL") query.set("region", params.region);
+  if (params.type !== "ALL") query.set("type", params.type);
+  if (params.societe) query.set("societe", params.societe);
+  if (params.dateRef) query.set("dateRef", params.dateRef);
+
+  const response = await fetch(`${API_BASE_URL}/stock?${query.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  return parseResponse<StockAnalysisDto>(response);
+}
+
+export async function saveStockSituation(
+  numInter: string,
+  situation: string
+): Promise<StockSituationDto> {
+  const response = await fetch(
+    `${API_BASE_URL}/stock/situations/${encodeURIComponent(numInter)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ situation }),
+    }
+  );
+
+  return parseResponse<StockSituationDto>(response);
 }

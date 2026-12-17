@@ -12,16 +12,33 @@ import {
   Zap,
 } from "lucide-react";
 import { uploadExcelFile } from "@/services/api";
-import { ImportResponseDto } from "@/types/coprod";
+import { ImportKind, ImportResponseDto } from "@/types/coprod";
 import styles from "./ExcelUploadZone.module.css";
 
 interface ExcelUploadZoneProps {
   onUploadSuccess: (result: ImportResponseDto) => void;
+  /** Nature du fichier attendu (export d'activité ou export « Non clos ») */
+  kind?: ImportKind;
 }
+
+const COPY: Record<ImportKind, { heading: string; busy: string; hint: string }> = {
+  ACTIVITE: {
+    heading: "Déposez votre matrice Excel COPROD (.xlsx) dans le scanner",
+    busy: "Normalisation automatique des colonnes et calcul des KPIs Réunion & Mayotte.",
+    hint: "Détection intelligente des colonnes : Région, Type (RACC / SAV), Statut, semaine.",
+  },
+  STOCK_NON_CLOS: {
+    heading: "Déposez l'export « Non clos » (.xlsx) dans le scanner",
+    busy: "Calcul du stock, des tranches d'ancienneté et des dossiers à suivre.",
+    hint: "Colonnes lues : Type, Date de rdv, Région, Num Inter, Statut, Société. Date repère = veille de l'export.",
+  },
+};
 
 export default function ExcelUploadZone({
   onUploadSuccess,
+  kind = "ACTIVITE",
 }: ExcelUploadZoneProps) {
+  const copy = COPY[kind];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -41,7 +58,7 @@ export default function ExcelUploadZone({
 
     setIsUploading(true);
     try {
-      const response = await uploadExcelFile(file);
+      const response = await uploadExcelFile(file, kind);
       setLastResult(response);
       onUploadSuccess(response);
     } catch (err) {
@@ -152,12 +169,12 @@ export default function ExcelUploadZone({
           <h2 className={styles.heading}>
             {isUploading
               ? "Injection haute fréquence et agrégation SQL en cours..."
-              : "Déposez votre matrice Excel COPROD (.xlsx) dans le scanner"}
+              : copy.heading}
           </h2>
           <p className={styles.description}>
             {isUploading
-              ? "Normalisation automatique des colonnes et calcul des KPIs Réunion & Mayotte."
-              : "Détection intelligente des colonnes : Région, Type (RACC / SAV), Statut, semaine."}
+              ? copy.busy
+              : copy.hint}
           </p>
         </div>
 

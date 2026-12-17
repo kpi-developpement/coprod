@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Repository
@@ -127,6 +128,57 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
             @Param("type") String type,
             @Param("societe") String societe,
             @Param("semaines") List<Integer> semaines
+    );
+
+    /* ===== Stock non clos ===== */
+
+    interface StockRowProjection {
+        String getNumInter();
+        String getType();
+        String getRegion();
+        String getStatut();
+        String getSociete();
+        String getTechnicien();
+        LocalDate getDateRdv();
+        String getCommentaire();
+    }
+
+    interface StockHistoryProjection {
+        Long getBatchId();
+        String getType();
+        LocalDate getDateRdv();
+        Long getTotal();
+    }
+
+    @Query("""
+        SELECT i.numInter AS numInter, i.type AS type, i.region AS region, i.statut AS statut,
+               i.societe AS societe, i.technicien AS technicien, i.dateRdv AS dateRdv,
+               i.commentaire AS commentaire
+        FROM Intervention i
+        WHERE i.batch.id = :batchId
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+        """)
+    List<StockRowProjection> findStockRows(
+            @Param("batchId") Long batchId,
+            @Param("region") String region,
+            @Param("type") String type
+    );
+
+    @Query("""
+        SELECT i.batch.id AS batchId, i.type AS type, i.dateRdv AS dateRdv, COUNT(i) AS total
+        FROM Intervention i
+        WHERE i.batch.id IN :batchIds
+          AND (:region IS NULL OR i.region = :region)
+          AND (:type IS NULL OR i.type = :type)
+          AND (:societe IS NULL OR i.societe = :societe)
+        GROUP BY i.batch.id, i.type, i.dateRdv
+        """)
+    List<StockHistoryProjection> getStockHistory(
+            @Param("batchIds") List<Long> batchIds,
+            @Param("region") String region,
+            @Param("type") String type,
+            @Param("societe") String societe
     );
 
     @Modifying

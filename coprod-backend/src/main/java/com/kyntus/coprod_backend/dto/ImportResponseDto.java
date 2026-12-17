@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -17,5 +18,7 @@ public class ImportResponseDto {
     private Integer totalRowsInserted;
     private Long processingTimeMs;
     private LocalDateTime uploadedAt;
+    private String kind;
+    private LocalDate exportDate;
     private String message;
 }

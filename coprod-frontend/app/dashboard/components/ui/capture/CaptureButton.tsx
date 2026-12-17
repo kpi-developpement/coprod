@@ -3,7 +3,7 @@
 import { RefObject, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, Check, Copy, Loader2, TriangleAlert } from "lucide-react";
-import { captureElement, flashElement } from "./captureElement";
+import { CaptureOptions, captureElement, flashElement } from "./captureElement";
 import { canCopyImage, saveImageBlob } from "./saveImage";
 import styles from "./CaptureButton.module.css";
 
@@ -16,9 +16,17 @@ interface CaptureButtonProps {
   tone?: "dark" | "light";
   /** Libellé visible (sinon bouton icône avec info-bulle) */
   label?: string;
+  /** Retouche du clone avant capture (ex : remplacer un canvas 3D par son image) */
+  prepareClone?: CaptureOptions["prepareClone"];
 }
 
-export default function CaptureButton({ targetRef, fileName, tone = "light", label }: CaptureButtonProps) {
+export default function CaptureButton({
+  targetRef,
+  fileName,
+  tone = "light",
+  label,
+  prepareClone,
+}: CaptureButtonProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [copySupported, setCopySupported] = useState(false);
 
@@ -41,13 +49,13 @@ export default function CaptureButton({ targetRef, fileName, tone = "light", lab
     try {
       if (mode === "copy") {
         // La promesse est passée directement au presse-papiers (exigé par Safari)
-        const blobPromise = captureElement(node);
+        const blobPromise = captureElement(node, { prepareClone });
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blobPromise })]);
         flashElement(node);
         setStatus("copied");
         return;
       }
-      const blob = await captureElement(node);
+      const blob = await captureElement(node, { prepareClone });
       flashElement(node);
       const result = await saveImageBlob(blob, fileName);
       setStatus(result === "cancelled" ? "idle" : "done");

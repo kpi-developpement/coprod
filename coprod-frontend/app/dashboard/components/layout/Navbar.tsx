@@ -1,14 +1,24 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   CalendarClock,
   FileSpreadsheet,
+  Gauge,
+  Hourglass,
   Menu,
   RefreshCw,
   Sparkles,
   Upload,
 } from "lucide-react";
 import styles from "./Navbar.module.css";
+
+const PAGES = [
+  { href: "/dashboard", label: "Production", short: "Prod.", icon: Gauge },
+  { href: "/dashboard/stock", label: "Stock non clos", short: "Stock", icon: Hourglass },
+] as const;
 
 interface NavbarProps {
   activeFileName: string | null;
@@ -18,6 +28,7 @@ interface NavbarProps {
   onToggleUpload: () => void;
   onRefresh: () => void;
   onToggleMobileSidebar: () => void;
+  subtitle?: string;
 }
 
 export default function Navbar({
@@ -28,7 +39,9 @@ export default function Navbar({
   onToggleUpload,
   onRefresh,
   onToggleMobileSidebar,
+  subtitle = "Pilotage 3D RACC & SAV — Réunion & Mayotte",
 }: NavbarProps) {
+  const pathname = usePathname();
   const formattedDate = uploadedAt
     ? new Date(uploadedAt).toLocaleString("fr-FR", {
         day: "2-digit",
@@ -70,11 +83,37 @@ export default function Navbar({
                 <span>TELEMETRY 2080</span>
               </span>
             </div>
-            <span className={styles.subtitle}>
-              Pilotage 3D RACC &amp; SAV — Réunion &amp; Mayotte
-            </span>
+            <span className={styles.subtitle}>{subtitle}</span>
           </div>
         </div>
+
+        {/* Pages du cockpit */}
+        <nav className={styles.pageTabs} aria-label="Pages">
+          {PAGES.map((page) => {
+            const active = pathname === page.href;
+            const Icon = page.icon;
+            return (
+              <Link
+                key={page.href}
+                href={page.href}
+                className={`${styles.pageTab} ${active ? styles.pageTabActive : ""}`}
+                aria-current={active ? "page" : undefined}
+                title={page.label}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="navPageTab"
+                    className={styles.pageTabPill}
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
+                <Icon size={15} className={styles.pageTabIcon} />
+                <span className={styles.pageTabLabel}>{page.label}</span>
+                <span className={styles.pageTabShort}>{page.short}</span>
+              </Link>
+            );
+          })}
+        </nav>
 
         {/* Right: Active Dataset Pill + Morph Actions */}
         <div className={styles.right}>

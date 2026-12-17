@@ -7,8 +7,13 @@ import { toBlob } from "html-to-image";
  *  - [data-capture-ignore]  : retiré de l'image (boutons, filtres, champs de recherche…)
  *  - [data-capture-expand]  : hauteur/scroll libérés pour capturer tout le tableau
  *  - [data-reveal]          : animations d'apparition forcées à l'état final
+ *  - prepareClone            : retouche du clone avant rendu (ex : canvas WebGL -> image)
  */
-export async function captureElement(node: HTMLElement): Promise<Blob> {
+export interface CaptureOptions {
+  prepareClone?: (clone: HTMLElement) => void;
+}
+
+export async function captureElement(node: HTMLElement, options: CaptureOptions = {}): Promise<Blob> {
   const width = node.getBoundingClientRect().width;
 
   const host = document.createElement("div");
@@ -30,6 +35,8 @@ export async function captureElement(node: HTMLElement): Promise<Blob> {
     el.style.opacity = "1";
     el.style.transform = "none";
   });
+
+  options.prepareClone?.(clone);
 
   host.appendChild(clone);
   document.body.appendChild(host);

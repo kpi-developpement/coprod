@@ -32,6 +32,7 @@
 }
 
 .labelIcon {
+  display: inline-flex;
   color: var(--crimson-600);
 }
 
@@ -121,4 +122,31 @@
 .codeTagActive {
   background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+}
+/* Mobile : les segments tiennent dans la carte (3 territoires sur la page Stock) */
+@media (max-width: 560px) {
+  .group,
+  .segmented {
+    width: 100%;
+  }
+
+  .segmented {
+    display: flex;
+  }
+
+  .morphBtn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 8px;
+    white-space: nowrap;
+  }
+
+  .btnInner {
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .codeTag {
+    display: none;
+  }
 }

@@ -18,11 +18,16 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { ImportResponseDto, RegionFilter, TypeFilter } from "@/types/coprod";
+import {
+  ImportResponseDto,
+  RegionFilter,
+  StockRegionFilter,
+  TypeFilter,
+} from "@/types/coprod";
 import styles from "./Sidebar.module.css";
 
 interface SidebarProps {
-  region: RegionFilter;
+  region: StockRegionFilter;
   type: TypeFilter;
   batches: ImportResponseDto[];
   selectedBatchId: number | null;

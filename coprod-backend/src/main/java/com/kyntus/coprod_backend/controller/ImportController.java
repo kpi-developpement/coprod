@@ -1,5 +1,6 @@
 package com.kyntus.coprod_backend.controller;
 
+import com.kyntus.coprod_backend.domain.ImportKind;
 import com.kyntus.coprod_backend.dto.ImportResponseDto;
 import com.kyntus.coprod_backend.service.ExcelParserService;
 import lombok.RequiredArgsConstructor;
@@ -20,14 +21,16 @@ public class ImportController {
     private final ExcelParserService excelParserService;
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ImportResponseDto> uploadExcel(@RequestParam("file") MultipartFile file) {
-        ImportResponseDto response = excelParserService.importExcelFile(file);
+    public ResponseEntity<ImportResponseDto> uploadExcel(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) String kind) {
+        ImportResponseDto response = excelParserService.importExcelFile(file, ImportKind.from(kind));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping
-    public ResponseEntity<List<ImportResponseDto>> listImports() {
-        return ResponseEntity.ok(excelParserService.getAllBatches());
+    public ResponseEntity<List<ImportResponseDto>> listImports(@RequestParam(required = false) String kind) {
+        return ResponseEntity.ok(excelParserService.getAllBatches(ImportKind.from(kind)));
     }
 
     @DeleteMapping("/{batchId}")

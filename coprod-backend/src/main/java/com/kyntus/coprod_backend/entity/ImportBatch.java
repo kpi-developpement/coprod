@@ -3,6 +3,7 @@ package com.kyntus.coprod_backend.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -29,6 +30,14 @@ public class ImportBatch {
 
     @Column(name = "uploaded_at", nullable = false)
     private LocalDateTime uploadedAt;
+
+    /** Nature du fichier : ACTIVITE (suivi CEM) ou STOCK_NON_CLOS. Null = ACTIVITE (imports historiques). */
+    @Column(name = "kind", length = 30)
+    private String kind;
+
+    /** Date de l'export lue dans le nom de la feuille (ex : EXPORT_INTER_(03-12-2026_06h19)). */
+    @Column(name = "export_date")
+    private LocalDate exportDate;
 
     @PrePersist
     protected void onCreate() {

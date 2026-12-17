@@ -1,0 +1,621 @@
+/* =====================================================
+   STOCK NON CLOS — « Suivi hebdomadaire des non clos »
+   Même langage visuel que l'analyse des échecs.
+   Perf : aucun backdrop-filter, animations transform/opacity uniquement
+   ===================================================== */
+
+.letterIcon {
+  font-family: var(--font-display), sans-serif;
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.backlog {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* ---------- Grille ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.cellAging,
+.cellDetail,
+.cellHistory {
+  display: flex;
+  min-width: 0;
+}
+
+.cellDetail {
+  grid-row: span 2;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cellDetail {
+    grid-row: auto;
+  }
+}
+
+/* ---------- 1. Répartition ---------- */
+.agingChart {
+  height: 300px;
+  padding: 4px 10px 0;
+}
+
+.agingValue {
+  fill: #7f0010;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.agingFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 20px 18px;
+}
+
+.agingFooter strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.agingFooter span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 14px 30px -12px rgba(15, 23, 42, 0.3);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.tooltip strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltipTitle {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--crimson-700);
+}
+
+/* ---------- 2. Détail : tableau croisé ---------- */
+.detailSub {
+  padding: 14px 18px 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.detailSub strong {
+  color: var(--crimson-700);
+}
+
+.matrixScroll {
+  overflow-x: auto;
+  padding: 12px 18px 4px;
+}
+
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid #7f0010;
+}
+
+.matrix th,
+.matrix td {
+  padding: 8px 10px;
+  text-align: center;
+  white-space: nowrap;
+  border: 1px solid rgba(127, 0, 16, 0.18);
+  transition:
+    opacity var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.matrix thead th {
+  background: #7f0010;
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.matrix thead .thActive {
+  background: #a3001a;
+}
+
+.matrix tbody th {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  background: #f8fafc;
+}
+
+.matrix tbody td {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: #fff;
+  cursor: crosshair;
+}
+
+.matrix .matrixFirst {
+  text-align: left;
+  padding-left: 12px;
+  text-transform: uppercase;
+}
+
+.matrix tbody .cellGt30 {
+  background: #fdeee3;
+}
+
+.matrix tbody .cellGt60 {
+  background: #fde8ec;
+}
+
+.matrix tbody .rowTotal {
+  color: #7f0010;
+  font-weight: 800;
+  background: #fff5f6;
+}
+
+.matrix tfoot th,
+.matrix tfoot td {
+  background: #7f0010;
+  color: #fff;
+  font-weight: 800;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.cellDim {
+  opacity: 0.4;
+}
+
+.cellFocus {
+  box-shadow: inset 0 0 0 2px rgba(15, 23, 42, 0.6);
+}
+
+/* ---------- 2. Détail : listes de dossiers ---------- */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 18px 18px;
+}
+
+.gt15Toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 90, 0, 0.55);
+  background: #fff7f0;
+  color: #c2410c;
+  font-size: 0.74rem;
+  font-weight: 800;
+  transition:
+    background var(--transition-fast),
+    transform 160ms ease;
+}
+
+.gt15Toggle:hover {
+  background: #ffedd5;
+}
+
+.gt15Toggle:active {
+  transform: scale(0.96);
+}
+
+.gt15ToggleOn {
+  border-style: solid;
+}
+
+.gt15Toggle:focus-visible,
+.situationBtn:focus-visible {
+  outline: 2px solid var(--crimson-600);
+  outline-offset: 2px;
+}
+
+.group {
+  position: relative;
+  overflow: hidden;
+  scroll-margin-top: 120px;
+}
+
+.flash {
+  position: absolute;
+  inset: 4px 0 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tranche) 16%, transparent);
+  pointer-events: none;
+  animation: groupFlash 1.6s ease-out forwards;
+}
+
+@keyframes groupFlash {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.groupTitle {
+  position: relative;
+  padding: 12px 0 6px;
+  font-family: var(--font-display), sans-serif;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--tranche);
+}
+
+.groupEmpty {
+  position: relative;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.dossiers {
+  position: relative;
+  width: 100%;
+  border-collapse: collapse;
+  border: 1.5px solid #7f0010;
+  font-variant-numeric: tabular-nums;
+}
+
+.dossiers thead th {
+  padding: 7px 12px;
+  background: #7f0010;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.dossiers tbody th,
+.dossiers tbody td {
+  padding: 6px 12px;
+  border-top: 1px solid rgba(127, 0, 16, 0.14);
+  text-align: left;
+  vertical-align: middle;
+  background: #fff;
+}
+
+.dossiers tbody tr:nth-child(even) th,
+.dossiers tbody tr:nth-child(even) td {
+  background: #fff5f6;
+}
+
+.dossiers tbody th {
+  width: 34%;
+  border-right: 1px solid rgba(127, 0, 16, 0.14);
+}
+
+.numInter {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.dossierMeta {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ageCol {
+  width: 1%;
+  text-align: center !important;
+  white-space: nowrap;
+}
+
+.agePill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tranche) 12%, #fff);
+  color: var(--tranche);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.situationCol {
+  min-width: 180px;
+}
+
+.situationBtn {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  margin: -4px -8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: text;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.situationBtn:hover:not(:disabled) {
+  border-color: rgba(225, 29, 72, 0.25);
+  background: #fff;
+}
+
+.situationEmpty {
+  color: var(--text-muted);
+  font-style: italic;
+  font-weight: 500;
+}
+
+.situationText {
+  flex: 1;
+  min-width: 0;
+}
+
+.situationIcon {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--crimson-600);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 160ms ease,
+    transform 200ms var(--ease-spring);
+}
+
+.situationBtn:hover .situationIcon,
+.situationBtn:focus-visible .situationIcon {
+  opacity: 1;
+  transform: none;
+}
+
+/* Visible uniquement dans les captures (le clone est posé dans [data-capture-host]) */
+.captureOnly {
+  display: none;
+}
+
+:global([data-capture-host]) .captureOnly {
+  display: inline;
+}
+
+.situationEdit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.situationInput {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--crimson-600);
+  background: #fff;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  box-shadow: 0 0 0 3px var(--crimson-glow-soft);
+  outline: none;
+}
+
+.situationInputError {
+  border-color: #b91c1c;
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.15);
+}
+
+.situationState {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.situationState kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+}
+
+.situationError {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.spin {
+  animation: spinIt 0.8s linear infinite;
+}
+
+@keyframes spinIt {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 3. Évolution ---------- */
+.historyChart {
+  height: 250px;
+  padding: 6px 10px 0;
+}
+
+.historyValue {
+  fill: #334155;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.swatch {
+  width: 12px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatchLine {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.historyEmpty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 20px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.historyEmpty svg {
+  flex: none;
+  color: var(--crimson-600);
+}
+
+/* ---------- À retenir + statuts ---------- */
+.insightsBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.statuts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(225, 29, 72, 0.2);
+}
+
+.statutsLabel {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.statutBar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.statutSeg {
+  flex-basis: 0;
+  transform-origin: left center;
+}
+
+.statutList {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.statutList li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statutList strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.statutList em {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.statutDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+@media (max-width: 560px) {
+  .matrixScroll,
+  .groups {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .matrix th,
+  .matrix td {
+    padding: 7px 7px;
+  }
+  .dossierMeta {
+    white-space: normal;
+  }
+  .situationCol {
+    min-width: 140px;
+  }
+}

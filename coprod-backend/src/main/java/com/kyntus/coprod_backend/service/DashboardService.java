@@ -1,5 +1,6 @@
 package com.kyntus.coprod_backend.service;
 
+import com.kyntus.coprod_backend.domain.ImportKind;
 import com.kyntus.coprod_backend.dto.DashboardResponseDto;
 import com.kyntus.coprod_backend.dto.KpiSummaryDto;
 import com.kyntus.coprod_backend.dto.WeeklyStatDto;
@@ -106,7 +107,7 @@ public class DashboardService {
             return importBatchRepository.findById(batchId)
                     .orElseThrow(() -> new IllegalArgumentException("Aucun import trouvé avec l'ID : " + batchId));
         }
-        return importBatchRepository.findTopByOrderByUploadedAtDesc().orElse(null);
+        return importBatchRepository.findLatestByKind(ImportKind.ACTIVITE.name()).orElse(null);
     }
 
     private String normalizeFilter(String value) {

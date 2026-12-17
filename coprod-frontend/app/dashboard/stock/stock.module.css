@@ -1,0 +1,108 @@
+/* Contrôles ajoutés à la barre Territoire / Activité de la page Stock non clos */
+
+.select,
+.dateInput {
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background-color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.select {
+  min-width: 170px;
+  padding: 0 34px 0 12px;
+  appearance: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23be123c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat right 12px center,
+    #fff;
+  cursor: pointer;
+}
+
+.dateInput {
+  padding: 0 10px;
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.select:hover,
+.dateInput:hover {
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+.select:focus-visible,
+.dateInput:focus-visible {
+  outline: none;
+  border-color: var(--crimson-600);
+  box-shadow: 0 0 0 3px var(--crimson-glow-soft);
+}
+
+.dateInputCustom {
+  border-color: rgba(225, 29, 72, 0.45);
+  background-color: var(--crimson-50);
+  color: var(--crimson-700);
+}
+
+.dateWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dateReset,
+.resetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.dateReset {
+  border: 1px solid rgba(225, 29, 72, 0.3);
+  background: var(--crimson-50);
+  color: var(--crimson-700);
+}
+
+.dateReset:hover {
+  background: var(--crimson-100);
+}
+
+.resetBtn {
+  margin-left: auto;
+  border: 1px solid var(--border-color);
+  background: #fff;
+  color: var(--text-secondary);
+}
+
+.resetBtn:hover {
+  color: var(--crimson-700);
+  border-color: rgba(225, 29, 72, 0.3);
+}
+
+.dateReset:focus-visible,
+.resetBtn:focus-visible {
+  outline: 2px solid var(--crimson-600);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .select {
+    min-width: 0;
+    flex: 1;
+  }
+}

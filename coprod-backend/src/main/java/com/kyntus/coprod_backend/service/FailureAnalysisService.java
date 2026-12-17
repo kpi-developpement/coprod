@@ -1,5 +1,6 @@
 package com.kyntus.coprod_backend.service;
 
+import com.kyntus.coprod_backend.domain.ImportKind;
 import com.kyntus.coprod_backend.domain.FailurePorteur;
 import com.kyntus.coprod_backend.dto.FailureAnalysisDto;
 import com.kyntus.coprod_backend.dto.FailureCodeStatDto;
@@ -237,7 +238,7 @@ public class FailureAnalysisService {
             return importBatchRepository.findById(batchId)
                     .orElseThrow(() -> new IllegalArgumentException("Aucun import trouvé avec l'ID : " + batchId));
         }
-        return importBatchRepository.findTopByOrderByUploadedAtDesc().orElse(null);
+        return importBatchRepository.findLatestByKind(ImportKind.ACTIVITE.name()).orElse(null);
     }
 
     private FailureAnalysisDto empty(String region, String type, String societe) {

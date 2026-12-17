@@ -10,20 +10,44 @@ import {
   useTransform,
   useVelocity,
 } from "framer-motion";
-import { Activity, ChevronDown, Layers, MapPin, ShieldAlert, SlidersHorizontal, Wrench } from "lucide-react";
+import {
+  Activity,
+  ChevronDown,
+  Layers,
+  LucideIcon,
+  MapPin,
+  ShieldAlert,
+  SlidersHorizontal,
+  Wrench,
+} from "lucide-react";
 import { RegionFilter, TypeFilter } from "@/types/coprod";
 import styles from "./RocketDock.module.css";
 
-interface RocketDockProps {
-  visible: boolean;
-  region: RegionFilter;
-  type: TypeFilter;
-  periodLabel?: string;
-  onRegionChange: (region: RegionFilter) => void;
-  onTypeChange: (type: TypeFilter) => void;
+export interface RocketRegionOption<R extends string> {
+  value: R;
+  code: string;
+  label: string;
 }
 
-const REGIONS: Array<{ value: RegionFilter; code: string; label: string }> = [
+interface RocketDockProps<R extends string> {
+  visible: boolean;
+  region: R;
+  type: TypeFilter;
+  periodLabel?: string;
+  onRegionChange: (region: R) => void;
+  onTypeChange: (type: TypeFilter) => void;
+  /** Territoires proposés (par défaut Réunion / Mayotte) */
+  regions?: ReadonlyArray<RocketRegionOption<R>>;
+  /** Raccourci du panneau vers une section de la page */
+  anchor?: { id: string; label: string; icon?: LucideIcon };
+  /** Flux indisponible pour un territoire (par défaut : pas de SAV à Mayotte) */
+  isTypeDisabled?: (region: R, type: TypeFilter) => boolean;
+}
+
+const DEFAULT_ANCHOR = { id: "analyse-echecs", label: "Analyse des échecs", icon: ShieldAlert };
+const defaultTypeDisabled = (region: string, type: TypeFilter) => region === "MAYOTTE" && type === "SAV";
+
+const REGIONS: ReadonlyArray<RocketRegionOption<RegionFilter>> = [
   { value: "REUNION", code: "974", label: "La Réunion" },
   { value: "MAYOTTE", code: "976", label: "Mayotte" },
 ];
@@ -46,14 +70,17 @@ const CRAFT_HEIGHT = 96;
  *  - clic = décollage : petite secousse puis remontée en haut de page
  *  - la pastille « 974 · RACC » ouvre les filtres rapides
  */
-export default function RocketDock({
+export default function RocketDock<R extends string = RegionFilter>({
   visible,
   region,
   type,
   periodLabel,
   onRegionChange,
   onTypeChange,
-}: RocketDockProps) {
+  regions = REGIONS as unknown as ReadonlyArray<RocketRegionOption<R>>,
+  anchor = DEFAULT_ANCHOR,
+  isTypeDisabled = defaultTypeDisabled,
+}: RocketDockProps<R>) {
   const [open, setOpen] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [panelUp, setPanelUp] = useState(false);
@@ -111,10 +138,11 @@ export default function RocketDock({
 
   const scrollToAnalysis = () => {
     close(false);
-    document.getElementById("analyse-echecs")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById(anchor.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const regionCode = REGIONS.find((r) => r.value === region)?.code ?? "";
+  const regionCode = regions.find((r) => r.value === region)?.code ?? "";
+  const AnchorIcon = anchor.icon ?? ShieldAlert;
   const typeLabel = TYPES.find((t) => t.value === type)?.label ?? "";
 
   return (
@@ -175,7 +203,7 @@ export default function RocketDock({
                   >
                     <span className={styles.panelLabel}>Territoire</span>
                     <div className={styles.seg} role="radiogroup" aria-label="Territoire">
-                      {REGIONS.map((r) => {
+                      {regions.map((r) => {
                         const active = region === r.value;
                         return (
                           <motion.button
@@ -202,7 +230,7 @@ export default function RocketDock({
                     <div className={styles.seg} role="radiogroup" aria-label="Flux opérationnel">
                       {TYPES.map((t) => {
                         const active = type === t.value;
-                        const disabled = region === "MAYOTTE" && t.value === "SAV";
+                        const disabled = isTypeDisabled(region, t.value);
                         const Icon = t.icon;
                         return (
                           <motion.button
@@ -225,8 +253,8 @@ export default function RocketDock({
                     </div>
 
                     <button type="button" className={styles.panelLink} onClick={scrollToAnalysis}>
-                      <ShieldAlert size={14} />
-                      <span>Analyse des échecs</span>
+                      <AnchorIcon size={14} />
+                      <span>{anchor.label}</span>
                       {periodLabel && <em>{periodLabel}</em>}
                     </button>
                   </motion.div>

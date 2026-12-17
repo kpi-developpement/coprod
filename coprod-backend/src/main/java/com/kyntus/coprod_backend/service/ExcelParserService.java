@@ -1,5 +1,6 @@
 package com.kyntus.coprod_backend.service;
 
+import com.kyntus.coprod_backend.domain.ImportKind;
 import com.kyntus.coprod_backend.dto.ImportResponseDto;
 import com.kyntus.coprod_backend.entity.ImportBatch;
 import com.kyntus.coprod_backend.repository.ImportBatchRepository;
@@ -24,6 +25,9 @@ import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.IsoFields;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -41,8 +45,9 @@ public class ExcelParserService {
     private static final String INSERT_SQL = """
         INSERT INTO interventions (
             batch_id, region, type, statut, semaine,
-            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, echec_niveau_2, non_clos_pda
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            num_inter, date_rdv, societe, motif_echec, echec_niveau_1, echec_niveau_2, non_clos_pda,
+            technicien, commentaire
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
     private static final DateTimeFormatter[] DATE_FORMATTERS = new DateTimeFormatter[]{
@@ -52,8 +57,17 @@ public class ExcelParserService {
             DateTimeFormatter.ofPattern("yyyy/MM/dd")
     };
 
+    /** Date dans le nom de feuille : EXPORT_INTER_(03-12-2026_06h19) ou 2026-12-03. */
+    private static final Pattern SHEET_DATE_DMY = Pattern.compile("(\\d{2})[-_./](\\d{2})[-_./](\\d{4})");
+    private static final Pattern SHEET_DATE_YMD = Pattern.compile("(\\d{4})[-_./](\\d{2})[-_./](\\d{2})");
+
     @Transactional
     public ImportResponseDto importExcelFile(MultipartFile file) {
+        return importExcelFile(file, ImportKind.ACTIVITE);
+    }
+
+    @Transactional
+    public ImportResponseDto importExcelFile(MultipartFile file, ImportKind kind) {
         long startTime = System.currentTimeMillis();
         validateFile(file);
 
@@ -65,6 +79,7 @@ public class ExcelParserService {
                 .totalRows(0)
                 .processingTimeMs(0L)
                 .uploadedAt(LocalDateTime.now())
+                .kind(kind.name())
                 .build();
         batch = importBatchRepository.saveAndFlush(batch);
         final Long batchId = batch.getId();
@@ -78,6 +93,8 @@ public class ExcelParserService {
             if (sheet == null) {
                 throw new IllegalArgumentException("Le fichier Excel ne contient aucune feuille.");
             }
+            batch.setExportDate(parseExportDate(sheet.getName()));
+            final boolean isStock = kind == ImportKind.STOCK_NON_CLOS;
 
             Map<String, Integer> colIndexMap = new HashMap<>();
             List<Object[]> batchArgs = new ArrayList<>(BATCH_SIZE);
@@ -92,12 +109,12 @@ public class ExcelParserService {
                 // 2. Lire et mapper dynamiquement la ligne d'en-tête (Header)
                 Row headerRow = iterator.next();
                 mapHeaders(headerRow, colIndexMap);
-                validateRequiredColumns(colIndexMap);
+                validateRequiredColumns(colIndexMap, kind);
 
                 int idxRegion = colIndexMap.get("REGION");
                 int idxType = colIndexMap.get("TYPE");
-                int idxStatut = colIndexMap.get("STATUT");
-                int idxSemaine = colIndexMap.get("SEMAINE");
+                Integer idxStatut = colIndexMap.get("STATUT");
+                Integer idxSemaine = colIndexMap.get("SEMAINE");
 
                 Integer idxNumInter = colIndexMap.get("NUM INTER");
                 Integer idxDateRdv = colIndexMap.get("DATE DE RDV");
@@ -106,6 +123,11 @@ public class ExcelParserService {
                 Integer idxEchecNiv1 = colIndexMap.get("ECHEC NIVEAU 1");
                 Integer idxEchecNiv2 = colIndexMap.get("ECHEC NIVEAU 2");
                 Integer idxNonClosPda = colIndexMap.get("NON CLOS PDA");
+                Integer idxTechNom = colIndexMap.get("NOM TECHNICIEN");
+                Integer idxTechPrenom = colIndexMap.get("PRENOM TECHNICIEN");
+                Integer idxCommentaire = colIndexMap.containsKey("COMMENTAIRES TECHNICIEN")
+                        ? colIndexMap.get("COMMENTAIRES TECHNICIEN")
+                        : colIndexMap.get("COMMENTAIRES CLOTURE");
 
                 // 3. Streamer toutes les lignes et insérer par paquets de 2000
                 while (iterator.hasNext()) {
@@ -116,21 +138,31 @@ public class ExcelParserService {
 
                     String region = normalizeUpper(getStringCell(row, idxRegion));
                     String type = normalizeUpper(getStringCell(row, idxType));
-                    String statut = normalizeUpper(getStringCell(row, idxStatut));
-                    Integer semaine = getIntegerCell(row, idxSemaine);
+                    String statut = idxStatut != null ? normalizeUpper(getStringCell(row, idxStatut)) : null;
+                    Integer semaine = idxSemaine != null ? getIntegerCell(row, idxSemaine) : null;
+                    String numInter = idxNumInter != null ? truncate(getStringCell(row, idxNumInter), 50) : null;
+                    LocalDate dateRdv = idxDateRdv != null ? getDateCell(row, idxDateRdv) : null;
 
                     // Ignorer les lignes complètement vides en fin de feuille
-                    if (region == null && type == null && statut == null && semaine == null) {
+                    if (region == null && type == null && statut == null && semaine == null
+                            && numInter == null && dateRdv == null) {
                         continue;
                     }
 
-                    String numInter = idxNumInter != null ? truncate(getStringCell(row, idxNumInter), 50) : null;
-                    LocalDate dateRdv = idxDateRdv != null ? getDateCell(row, idxDateRdv) : null;
+                    // Export non clos : pas de colonne Semaine -> semaine ISO de la date de RDV
+                    if (semaine == null && dateRdv != null) {
+                        semaine = dateRdv.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+                    }
                     String societe = idxSociete != null ? truncate(normalizeUpper(getStringCell(row, idxSociete)), 100) : null;
                     String motifEchec = idxMotifEchec != null ? truncate(normalizeUpper(getStringCell(row, idxMotifEchec)), 100) : null;
                     String echecNiv1 = idxEchecNiv1 != null ? truncate(getStringCell(row, idxEchecNiv1), 150) : null;
                     String echecNiv2 = idxEchecNiv2 != null ? truncate(getStringCell(row, idxEchecNiv2), 255) : null;
                     String nonClosPda = idxNonClosPda != null ? truncate(normalizeUpper(getStringCell(row, idxNonClosPda)), 20) : null;
+                    String technicien = isStock ? truncate(joinName(
+                            idxTechPrenom != null ? getStringCell(row, idxTechPrenom) : null,
+                            idxTechNom != null ? getStringCell(row, idxTechNom) : null), 150) : null;
+                    String commentaire = isStock && idxCommentaire != null
+                            ? truncate(collapseSpaces(getStringCell(row, idxCommentaire)), 500) : null;
 
                     batchArgs.add(new Object[]{
                             batchId,
@@ -144,7 +176,9 @@ public class ExcelParserService {
                             motifEchec,
                             echecNiv1,
                             echecNiv2,
-                            nonClosPda
+                            nonClosPda,
+                            technicien,
+                            commentaire
                     });
 
                     if (batchArgs.size() >= BATCH_SIZE) {
@@ -180,13 +214,15 @@ public class ExcelParserService {
                 .totalRowsInserted(totalInserted)
                 .processingTimeMs(elapsedMs)
                 .uploadedAt(batch.getUploadedAt())
+                .kind(batch.getKind())
+                .exportDate(batch.getExportDate())
                 .message("Fichier importé avec succès (" + totalInserted + " lignes en " + elapsedMs + " ms)")
                 .build();
     }
 
     @Transactional(readOnly = true)
-    public List<ImportResponseDto> getAllBatches() {
-        return importBatchRepository.findAllByOrderByUploadedAtDesc()
+    public List<ImportResponseDto> getAllBatches(ImportKind kind) {
+        return importBatchRepository.findAllByKind(kind.name())
                 .stream()
                 .map(b -> ImportResponseDto.builder()
                         .batchId(b.getId())
@@ -194,6 +230,8 @@ public class ExcelParserService {
                         .totalRowsInserted(b.getTotalRows())
                         .processingTimeMs(b.getProcessingTimeMs())
                         .uploadedAt(b.getUploadedAt())
+                        .kind(b.getKind() != null ? b.getKind() : ImportKind.ACTIVITE.name())
+                        .exportDate(b.getExportDate())
                         .message("Importé")
                         .build())
                 .toList();
@@ -211,7 +249,8 @@ public class ExcelParserService {
     private void flushBatch(List<Object[]> batchArgs) {
         int[] argTypes = new int[]{
                 Types.BIGINT, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.INTEGER,
-                Types.VARCHAR, Types.DATE, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR
+                Types.VARCHAR, Types.DATE, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR,
+                Types.VARCHAR, Types.VARCHAR
         };
         jdbcTemplate.batchUpdate(INSERT_SQL, batchArgs, argTypes);
     }
@@ -238,15 +277,52 @@ public class ExcelParserService {
         }
     }
 
-    private void validateRequiredColumns(Map<String, Integer> colIndexMap) {
-        List<String> required = List.of("REGION", "TYPE", "STATUT", "SEMAINE");
+    private void validateRequiredColumns(Map<String, Integer> colIndexMap, ImportKind kind) {
+        List<String> required = kind == ImportKind.STOCK_NON_CLOS
+                ? List.of("REGION", "TYPE", "DATE DE RDV")
+                : List.of("REGION", "TYPE", "STATUT", "SEMAINE");
         List<String> missing = required.stream()
                 .filter(col -> !colIndexMap.containsKey(col))
                 .toList();
 
-        if (!missing.isEmpty()) {
-            throw new IllegalArgumentException("Colonnes obligatoires manquantes dans l'Excel : " + String.join(", ", missing));
+        if (missing.isEmpty()) return;
+
+        if (kind == ImportKind.ACTIVITE && missing.equals(List.of("SEMAINE")) && colIndexMap.containsKey("DATE DE RDV")) {
+            throw new IllegalArgumentException(
+                    "Ce fichier n'a pas de colonne Semaine : s'il s'agit d'un export « Non clos », "
+                            + "injectez-le depuis la page Stock non clos.");
         }
+        throw new IllegalArgumentException("Colonnes obligatoires manquantes dans l'Excel : " + String.join(", ", missing));
+    }
+
+    static LocalDate parseExportDate(String sheetName) {
+        if (sheetName == null) return null;
+        try {
+            Matcher dmy = SHEET_DATE_DMY.matcher(sheetName);
+            if (dmy.find()) {
+                return LocalDate.of(Integer.parseInt(dmy.group(3)), Integer.parseInt(dmy.group(2)), Integer.parseInt(dmy.group(1)));
+            }
+            Matcher ymd = SHEET_DATE_YMD.matcher(sheetName);
+            if (ymd.find()) {
+                return LocalDate.of(Integer.parseInt(ymd.group(1)), Integer.parseInt(ymd.group(2)), Integer.parseInt(ymd.group(3)));
+            }
+        } catch (Exception ignored) {
+            // date invalide (ex : 31-02-2026) -> repli sur la date d'injection
+        }
+        return null;
+    }
+
+    private static String joinName(String prenom, String nom) {
+        String p = prenom != null ? prenom.trim() : "";
+        String n = nom != null ? nom.trim().toUpperCase(Locale.ROOT) : "";
+        String full = (p + " " + n).trim();
+        return full.isEmpty() ? null : full;
+    }
+
+    private static String collapseSpaces(String value) {
+        if (value == null) return null;
+        String v = value.replaceAll("\\s+", " ").trim();
+        return v.isEmpty() ? null : v;
     }
 
     private String getStringCell(Row row, int colIdx) {

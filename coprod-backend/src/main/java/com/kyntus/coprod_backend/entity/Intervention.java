@@ -62,4 +62,11 @@ public class Intervention {
 
     @Column(name = "non_clos_pda", length = 20)
     private String nonClosPda;
+
+    // Renseignés uniquement pour les exports « Stock non clos »
+    @Column(name = "technicien", length = 150)
+    private String technicien;
+
+    @Column(name = "commentaire", length = 500)
+    private String commentaire;
 }
